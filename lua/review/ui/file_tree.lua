@@ -1594,7 +1594,7 @@ local function setup_keymaps(bufnr, callbacks)
     end, { desc = "Toggle list/tree view", group = "View" })
 
     -- Toggle file tree
-    map("<C-n>", function()
+    map("<C-b>", function()
         local ui = require("review.ui")
         ui.toggle_file_tree()
     end, { desc = "Toggle file tree", group = "View" })

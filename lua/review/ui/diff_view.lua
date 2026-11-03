@@ -2231,7 +2231,7 @@ local function setup_keymaps(bufnr, callbacks, old_bufnr)
     map("]f", goto_next_file, { desc = "Next file", group = "Navigation" }, all_bufnrs)
     map("[f", goto_prev_file, { desc = "Previous file", group = "Navigation" }, all_bufnrs)
     map("v", toggle_mode, { desc = "Toggle split/unified diff", group = "View" }, all_bufnrs)
-    map("<C-n>", function()
+    map("<C-b>", function()
         local ui = require("review.ui")
         ui.toggle_file_tree()
     end, { desc = "Toggle file tree", group = "View" }, all_bufnrs)
@@ -2992,6 +2992,9 @@ end
 ---@param bufnr number
 function M.setup_nav_keymaps(bufnr)
     vim.keymap.set("n", "<C-h>", focus_sidebar, { buffer = bufnr, nowait = true })
+    vim.keymap.set("n", "<C-b>", function()
+        require("review.ui").toggle_file_tree()
+    end, { buffer = bufnr, nowait = true })
 end
 
 ---Remember the reviewed file and cursor line so the next open returns to them.
