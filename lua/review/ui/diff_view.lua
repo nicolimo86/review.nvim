@@ -2330,6 +2330,11 @@ local function setup_keymaps(bufnr, callbacks, old_bufnr)
     map("<leader>s", function()
         local export = require("review.export.markdown")
         local review_state = require("review.state")
+        local function after_send()
+            review_state.clear_comments()
+            M.refresh_comments()
+            require("review.ui.comment_list").refresh()
+        end
         if review_state.state.gitlab_mode then
             local cfg = require("review.config").get()
             local branch = review_state.state.base_end or "unknown"
@@ -2339,10 +2344,10 @@ local function setup_keymaps(bufnr, callbacks, old_bufnr)
             vim.fn.setreg("*", content)
             local comment_count = #review_state.get_all_comments()
             vim.notify(string.format("Exported %d comment(s) to clipboard [MR]", comment_count), vim.log.levels.INFO)
-            export.to_tmux_raw(content)
+            export.to_tmux_raw(content, nil, after_send)
         else
             export.to_clipboard()
-            export.to_tmux(nil, false)
+            export.to_tmux(nil, false, after_send)
         end
     end, { nowait = true, desc = "Copy & send to tmux", group = "General" }, all_bufnrs)
     map("<leader>y", function()
@@ -2694,6 +2699,14 @@ function M.render(opts)
             render_comments(bufnr, file)
         end)
     end
+end
+
+---Redraw comment extmarks for the current file without re-fetching the diff
+function M.refresh_comments()
+    if not M.current then
+        return
+    end
+    render_comments(M.current.bufnr, M.current.file)
 end
 
 ---Render a full commit diff (all files) into a single buffer for preview

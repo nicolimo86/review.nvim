@@ -48,6 +48,12 @@ function M.reset()
     M.state = vim.deepcopy(DEFAULT_STATE)
 end
 
+function M.clear_comments()
+    for _, file_state in pairs(M.state.files) do
+        file_state.comments = {}
+    end
+end
+
 ---@return boolean
 function M.is_history_mode()
     return M.state.base ~= nil and M.state.base ~= "HEAD"

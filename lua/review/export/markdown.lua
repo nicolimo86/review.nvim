@@ -366,8 +366,9 @@ end
 ---Send comments to a tmux pane
 ---@param target? string Target window/pane (defaults to config)
 ---@param silent? boolean Suppress notifications (for auto-send)
+---@param on_success? function Called on the vim.schedule after a successful paste
 ---@return boolean success
-function M.to_tmux(target, silent)
+function M.to_tmux(target, silent, on_success)
     if not is_tmux() then
         if not silent then
             vim.notify("Not running inside tmux", vim.log.levels.ERROR)
@@ -434,6 +435,10 @@ function M.to_tmux(target, silent)
                         vim.log.levels.INFO
                     )
                 end
+
+                if on_success then
+                    on_success()
+                end
             end)
         end)
     end)
@@ -444,8 +449,9 @@ end
 ---Send pre-built content to tmux (used by gitlab mode to send preamble + comments)
 ---@param content string Content to send
 ---@param target? string Optional tmux target pane
+---@param on_success? function Called on the vim.schedule after a successful paste
 ---@return boolean success
-function M.to_tmux_raw(content, target)
+function M.to_tmux_raw(content, target, on_success)
     if not is_tmux() then
         vim.notify("Not running inside tmux", vim.log.levels.ERROR)
         return false
@@ -489,6 +495,10 @@ function M.to_tmux_raw(content, target)
                 end
 
                 vim.notify(string.format("Sent to tmux pane '%s' [MR]", target), vim.log.levels.INFO)
+
+                if on_success then
+                    on_success()
+                end
             end)
         end)
     end)
