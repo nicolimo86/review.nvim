@@ -65,7 +65,8 @@ function M.render(bufnr)
         if type_info and row and applies and row <= line_count then
             vim.api.nvim_buf_set_extmark(bufnr, ns, row - 1, 0, {
                 virt_lines = diff_view.comment_box_lines(comment, diff_winid()),
-                virt_lines_above = true,
+                -- Virtual lines above the first buffer line are hidden unless the window is scrolled into topfill
+                virt_lines_above = row > 1,
                 sign_text = type_info.icon,
                 sign_hl_group = type_info.highlight,
             })
