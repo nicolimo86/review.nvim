@@ -64,6 +64,10 @@ local focused_comment_line = nil
 ---@type table<number, boolean>
 local commented_lines_cache = {}
 
+---Ids of file-buffer comments that render_comments placed on a diff row
+---@type table<string, boolean>
+local drawn_file_comment_ids = {}
+
 ---Debounce timer for CursorMoved focus highlight updates
 ---@type uv.uv_timer_t|nil
 local focus_debounce_timer = nil
@@ -954,23 +958,8 @@ local function display_row_for(comment, render_lines)
     if not comment.original_line or not render_lines then
         return comment.line
     end
-
     -- For range comments, anchor at the start of the range (comment renders above)
-    local anchor_line = comment.original_line
-    local anchor_side = comment.side
-    local want_old = anchor_side == "old"
-
-    for index, line in ipairs(render_lines) do
-        local is_old = line.type == "delete"
-        if is_old == want_old then
-            local source = line.source_line or (is_old and line.old_line or line.new_line)
-            if source == anchor_line then
-                return index
-            end
-        end
-    end
-
-    return comment.line
+    return diff_parser.find_display_row(render_lines, comment.original_line, comment.side) or comment.line
 end
 
 ---Build the virt_lines table for a comment box
@@ -1048,26 +1037,53 @@ end
 
 ---Get available max box width for comments in the current diff window
 ---@return number|nil
-local function get_comment_max_box_width()
-    if M.current and M.current.winid and vim.api.nvim_win_is_valid(M.current.winid) then
-        local win_width = vim.api.nvim_win_get_width(M.current.winid)
-        local win_info = vim.fn.getwininfo(M.current.winid)
+---@param winid number|nil
+---@return number|nil
+local function max_box_width_for(winid)
+    if winid and vim.api.nvim_win_is_valid(winid) then
+        local win_width = vim.api.nvim_win_get_width(winid)
+        local win_info = vim.fn.getwininfo(winid)
         local text_off = win_info[1] and win_info[1].textoff or 0
         return win_width - text_off - 4
     end
     return nil
 end
 
+local function get_comment_max_box_width()
+    return max_box_width_for(M.current and M.current.winid)
+end
+
+---Build the virt_lines comment box for a comment shown in the given window
+---@param comment table
+---@param winid number|nil
+---@return table[] virt_lines
+function M.comment_box_lines(comment, winid)
+    return build_comment_virt_lines(comment, max_box_width_for(winid), false)
+end
+
 local function render_comments(bufnr, file)
     local t0 = vim.uv.hrtime()
     vim.api.nvim_buf_clear_namespace(bufnr, ns_comments, 0, -1)
 
-    local comments = state.get_comments_for_file(file)
-
     local cur_render_lines = M.current and M.current.bufnr == bufnr and M.current.render_lines or nil
-    if cur_render_lines then
-        for _, comment in ipairs(comments) do
-            comment.line = display_row_for(comment, cur_render_lines)
+
+    -- File-buffer comments outside the diff have no row here; drawing them at comment.line would mislabel a line
+    local comments = {}
+    drawn_file_comment_ids = {}
+    for _, comment in ipairs(state.get_comments_for_file(file)) do
+        if comment.origin == "file" then
+            local row = cur_render_lines
+                and diff_parser.find_display_row(cur_render_lines, comment.original_line, comment.side)
+            if row then
+                comment.line = row
+                drawn_file_comment_ids[comment.id] = true
+                table.insert(comments, comment)
+            end
+        else
+            if cur_render_lines then
+                comment.line = display_row_for(comment, cur_render_lines)
+            end
+            table.insert(comments, comment)
         end
     end
 
@@ -1123,6 +1139,7 @@ local function render_comments(bufnr, file)
             end)
         end
     end
+    require("review.ui.file_comments").render_all()
     local elapsed_ms = (vim.uv.hrtime() - t0) / 1e6
     log.debug("diff_view: render_comments took ", string.format("%.2fms", elapsed_ms), " comments=", #comments)
 end
@@ -1150,7 +1167,7 @@ local function update_comment_focus(bufnr, file, old_focus, new_focus)
 
     for _, comment in ipairs(comments) do
         local zero_line = comment.line - 1
-        if lines_to_update[zero_line] then
+        if lines_to_update[zero_line] and (comment.origin ~= "file" or drawn_file_comment_ids[comment.id]) then
             local type_info = comment_types[comment.type]
             if type_info then
                 local is_focused = zero_line == new_focus
@@ -1403,46 +1420,11 @@ local function goto_prev_file()
     ui.show_diff(files[prev_idx])
 end
 
----Add comment with inline input (Tab to cycle type)
-local function add_comment()
-    if not M.current or not M.current.file then
-        return
-    end
-
+---Open the floating comment input below the cursor (Tab cycles type, <C-t> picks a template)
+---@param opts { on_submit: fun(comment_type: string, text: string), on_close: fun()|nil }
+function M.open_comment_input(opts)
     local original_winid = vim.api.nvim_get_current_win()
     local original_cursor = vim.api.nvim_win_get_cursor(original_winid)
-
-    local cursor = vim.api.nvim_win_get_cursor(0)
-    local line_num = cursor[1]
-
-    if M.split_state then
-        local new_line = M.split_state.new_lines[line_num]
-        if new_line and new_line.type == "padding" then
-            vim.notify("Cannot comment on this line", vim.log.levels.WARN)
-            return
-        end
-    end
-
-    local source_line, source_side = get_current_source_line()
-    local original_line = source_line or line_num
-    local file = M.current.file
-    local bufnr = M.current.bufnr
-
-    -- Temporarily disable scrollbind/cursorbind in split mode to prevent scroll jump
-    local split_windows = {}
-    if M.split_state then
-        if layout.current and layout.current.diff_view_old and layout.current.diff_view_new then
-            local old_win = layout.current.diff_view_old.winid
-            local new_win = layout.current.diff_view_new.winid
-            for _, winid in ipairs({ old_win, new_win }) do
-                if vim.api.nvim_win_is_valid(winid) then
-                    table.insert(split_windows, winid)
-                    vim.api.nvim_set_option_value("scrollbind", false, { win = winid })
-                    vim.api.nvim_set_option_value("cursorbind", false, { win = winid })
-                end
-            end
-        end
-    end
 
     -- Create floating input window
     local type_info = comment_types[comment_type_order[1]]
@@ -1491,14 +1473,8 @@ local function add_comment()
                 original_cursor[2],
             })
         end
-        for _, winid in ipairs(split_windows) do
-            if vim.api.nvim_win_is_valid(winid) then
-                vim.api.nvim_set_option_value("scrollbind", true, { win = winid })
-                vim.api.nvim_set_option_value("cursorbind", true, { win = winid })
-            end
-        end
-        if #split_windows > 0 then
-            vim.cmd("syncbind")
+        if opts.on_close then
+            opts.on_close()
         end
     end
 
@@ -1512,15 +1488,12 @@ local function add_comment()
         vim.cmd("stopinsert")
 
         local text = table.concat(lines, "\n")
-        if text ~= "" then
-            state.add_comment(file, line_num, get_current_type(), text, original_line, source_side)
-        end
+        local comment_type = get_current_type()
 
         close_input()
 
         if text ~= "" then
-            render_comments(bufnr, file)
-            require("review.ui.comment_list").refresh()
+            opts.on_submit(comment_type, text)
         end
     end
 
@@ -1618,6 +1591,63 @@ local function add_comment()
 
     -- Start in insert mode
     vim.cmd("startinsert")
+end
+
+---Add comment with inline input (Tab to cycle type)
+local function add_comment()
+    if not M.current or not M.current.file then
+        return
+    end
+
+    local line_num = vim.api.nvim_win_get_cursor(0)[1]
+
+    if M.split_state then
+        local new_line = M.split_state.new_lines[line_num]
+        if new_line and new_line.type == "padding" then
+            vim.notify("Cannot comment on this line", vim.log.levels.WARN)
+            return
+        end
+    end
+
+    local source_line, source_side = get_current_source_line()
+    local original_line = source_line or line_num
+    local file = M.current.file
+    local bufnr = M.current.bufnr
+
+    -- Temporarily disable scrollbind/cursorbind in split mode to prevent scroll jump
+    local split_windows = {}
+    if M.split_state then
+        if layout.current and layout.current.diff_view_old and layout.current.diff_view_new then
+            local old_win = layout.current.diff_view_old.winid
+            local new_win = layout.current.diff_view_new.winid
+            for _, winid in ipairs({ old_win, new_win }) do
+                if vim.api.nvim_win_is_valid(winid) then
+                    table.insert(split_windows, winid)
+                    vim.api.nvim_set_option_value("scrollbind", false, { win = winid })
+                    vim.api.nvim_set_option_value("cursorbind", false, { win = winid })
+                end
+            end
+        end
+    end
+
+    M.open_comment_input({
+        on_submit = function(comment_type, text)
+            state.add_comment(file, line_num, comment_type, text, original_line, source_side)
+            render_comments(bufnr, file)
+            require("review.ui.comment_list").refresh()
+        end,
+        on_close = function()
+            for _, winid in ipairs(split_windows) do
+                if vim.api.nvim_win_is_valid(winid) then
+                    vim.api.nvim_set_option_value("scrollbind", true, { win = winid })
+                    vim.api.nvim_set_option_value("cursorbind", true, { win = winid })
+                end
+            end
+            if #split_windows > 0 then
+                vim.cmd("syncbind")
+            end
+        end,
+    })
 end
 
 ---Add comment anchored to a visual selection range
@@ -2158,6 +2188,30 @@ local function focus_left_of_new()
     focus_sidebar()
 end
 
+---Copy all comments to the clipboard, send them to tmux, and clear them once the paste lands
+function M.send_comments()
+    local export = require("review.export.markdown")
+    local function after_send()
+        state.clear_comments()
+        M.refresh_comments()
+        require("review.ui.comment_list").refresh()
+    end
+    if state.state.gitlab_mode then
+        local cfg = require("review.config").get()
+        local branch = state.state.base_end or "unknown"
+        local preamble = cfg.gitlab.preamble:gsub("{branch}", branch)
+        local content = preamble .. export.generate()
+        vim.fn.setreg("+", content)
+        vim.fn.setreg("*", content)
+        local comment_count = #state.get_all_comments()
+        vim.notify(string.format("Exported %d comment(s) to clipboard [MR]", comment_count), vim.log.levels.INFO)
+        export.to_tmux_raw(content, nil, after_send)
+    else
+        export.to_clipboard()
+        export.to_tmux(nil, false, after_send)
+    end
+end
+
 local function setup_keymaps(bufnr, callbacks, old_bufnr)
     registered_keymaps = {}
 
@@ -2327,29 +2381,7 @@ local function setup_keymaps(bufnr, callbacks, old_bufnr)
         end
     end, { nowait = true, desc = "Focus file tree", group = "Navigation" }, all_bufnrs)
     map("q", close_review, { nowait = true, desc = "Close review", group = "General" }, all_bufnrs)
-    map("<leader>s", function()
-        local export = require("review.export.markdown")
-        local review_state = require("review.state")
-        local function after_send()
-            review_state.clear_comments()
-            M.refresh_comments()
-            require("review.ui.comment_list").refresh()
-        end
-        if review_state.state.gitlab_mode then
-            local cfg = require("review.config").get()
-            local branch = review_state.state.base_end or "unknown"
-            local preamble = cfg.gitlab.preamble:gsub("{branch}", branch)
-            local content = preamble .. export.generate()
-            vim.fn.setreg("+", content)
-            vim.fn.setreg("*", content)
-            local comment_count = #review_state.get_all_comments()
-            vim.notify(string.format("Exported %d comment(s) to clipboard [MR]", comment_count), vim.log.levels.INFO)
-            export.to_tmux_raw(content, nil, after_send)
-        else
-            export.to_clipboard()
-            export.to_tmux(nil, false, after_send)
-        end
-    end, { nowait = true, desc = "Copy & send to tmux", group = "General" }, all_bufnrs)
+    map("<leader>s", M.send_comments, { nowait = true, desc = "Copy & send to tmux", group = "General" }, all_bufnrs)
     map("<leader>y", function()
         require("review").export()
     end, { nowait = true, desc = "Export comments to clipboard", group = "General" }, all_bufnrs)
@@ -2459,6 +2491,20 @@ local function setup_comment_focus_autocmd(bufnrs, comment_bufnr, file)
     end
 end
 
+---Show the review buffer in its window again after a file opened from a picker replaced it
+---@param layout_component table { bufnr: number, winid: number }
+function M.reclaim_window(layout_component)
+    local winid = layout_component.winid
+    if
+        winid
+        and vim.api.nvim_win_is_valid(winid)
+        and vim.api.nvim_buf_is_valid(layout_component.bufnr)
+        and vim.api.nvim_win_get_buf(winid) ~= layout_component.bufnr
+    then
+        vim.api.nvim_win_set_buf(winid, layout_component.bufnr)
+    end
+end
+
 ---Create the diff view component
 ---@param layout_component table { bufnr: number, winid: number }
 ---@param file string
@@ -2466,6 +2512,7 @@ end
 ---@return DiffViewComponent
 function M.create(layout_component, file, callbacks)
     local bufnr = layout_component.bufnr
+    M.reclaim_window(layout_component)
 
     if state.state.diff_mode == "split" then
         if not layout.is_split_mode() then
@@ -2650,6 +2697,7 @@ end
 ---@param opts? { refresh: boolean } refresh: background refresh, skip when unchanged and keep the view
 function M.render(opts)
     if not M.current then
+        require("review.ui.file_comments").render_all()
         return
     end
 
@@ -2704,6 +2752,7 @@ end
 ---Redraw comment extmarks for the current file without re-fetching the diff
 function M.refresh_comments()
     if not M.current then
+        require("review.ui.file_comments").render_all()
         return
     end
     render_comments(M.current.bufnr, M.current.file)
@@ -2716,6 +2765,7 @@ end
 ---@param preview_callbacks table { on_close: function }
 function M.create_commit_preview(layout_component, base, base_end, preview_callbacks)
     local bufnr = layout_component.bufnr
+    M.reclaim_window(layout_component)
 
     if layout.is_split_mode() then
         layout.exit_split_mode()
@@ -3019,7 +3069,12 @@ function M.remember_position()
     end
 
     local source_line
-    if current.winid and vim.api.nvim_win_is_valid(current.winid) and current.render_lines then
+    if
+        current.winid
+        and vim.api.nvim_win_is_valid(current.winid)
+        and vim.api.nvim_win_get_buf(current.winid) == current.bufnr
+        and current.render_lines
+    then
         local row = vim.api.nvim_win_get_cursor(current.winid)[1]
         source_line = diff_parser.get_source_line(row, current.render_lines)
     end

@@ -250,11 +250,7 @@ local function apply_diff_win_options(winid)
     vim.api.nvim_set_option_value("wrap", false, { win = winid })
     vim.api.nvim_set_option_value("scrollbind", false, { win = winid })
     vim.api.nvim_set_option_value("cursorbind", false, { win = winid })
-    vim.api.nvim_set_option_value(
-        "winhighlight",
-        INACTIVE_WINHIGHLIGHT .. ",WinSeparator:Normal",
-        { win = winid }
-    )
+    vim.api.nvim_set_option_value("winhighlight", INACTIVE_WINHIGHLIGHT .. ",WinSeparator:Normal", { win = winid })
 end
 
 ---Create a scratch buffer with the given filetype
@@ -325,7 +321,11 @@ function M.create()
     vim.api.nvim_set_option_value("signcolumn", "no", { win = pad_win })
     vim.api.nvim_set_option_value("cursorline", false, { win = pad_win })
     vim.api.nvim_set_option_value("winfixwidth", true, { win = pad_win })
-    vim.api.nvim_set_option_value("winhighlight", "Normal:Normal,EndOfBuffer:Normal,WinSeparator:Normal", { win = pad_win })
+    vim.api.nvim_set_option_value(
+        "winhighlight",
+        "Normal:Normal,EndOfBuffer:Normal,WinSeparator:Normal",
+        { win = pad_win }
+    )
     vim.api.nvim_set_option_value("fillchars", "eob: ,vert: ", { win = pad_win })
 
     -- Focus back on the diff (right) window

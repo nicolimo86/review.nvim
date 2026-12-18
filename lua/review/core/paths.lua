@@ -11,6 +11,18 @@ function M.get_relative_path(path)
     return path
 end
 
+---Path of a file relative to a repository root, or nil when it lies outside it
+---@param root string absolute repository root
+---@param path string absolute file path
+---@return string|nil
+function M.relative_to_root(root, path)
+    local prefix = root:sub(-1) == "/" and root or root .. "/"
+    if path:sub(1, #prefix) == prefix and #path > #prefix then
+        return path:sub(#prefix + 1)
+    end
+    return nil
+end
+
 ---Check if a filename is a test or spec file
 ---@param filename string
 ---@return boolean

@@ -1,3 +1,4 @@
+local diff = require("review.core.diff")
 local format = require("review.core.format")
 local paths = require("review.core.paths")
 local state = require("review.state")
@@ -44,12 +45,54 @@ local function get_diff_context(render_lines, comment_line, context_count)
     return #context > 0 and context or nil
 end
 
+---Diff context for a comment, nil when the comment is not part of the rendered diff
+---@param comment ReviewComment
+---@param render_lines table[]|nil
+---@param context_count number
+---@return string[]|nil
+local function get_comment_diff_context(comment, render_lines, context_count)
+    if comment.origin == "file" then
+        -- Made on the working-tree file: comment.line is not a diff row, so locate it by source line
+        if not render_lines or not comment.original_line then
+            return nil
+        end
+        local start_row = diff.find_display_row(render_lines, comment.original_line, comment.side)
+        local end_row = start_row
+        if start_row and comment.original_line_end then
+            end_row = diff.find_display_row(render_lines, comment.original_line_end, comment.side_end)
+        end
+        if not start_row or not end_row then
+            return nil
+        end
+        return get_diff_context(
+            render_lines,
+            math.floor((start_row + end_row) / 2),
+            math.max(context_count, math.ceil((end_row - start_row) / 2) + context_count)
+        )
+    end
+
+    -- For range comments, find the start display row and include the full range
+    if comment.original_line_end and render_lines and comment.original_line then
+        local start_row = diff.find_display_row(render_lines, comment.original_line, comment.side)
+        if start_row then
+            local end_row = comment.line
+            return get_diff_context(
+                render_lines,
+                math.floor((start_row + end_row) / 2),
+                math.max(context_count, math.ceil((end_row - start_row) / 2) + context_count)
+            )
+        end
+    end
+    return get_diff_context(render_lines, comment.line, context_count)
+end
+
 ---Read source file lines for context when no diff is available
 ---@param file string
 ---@param line number
 ---@param context_count number
+---@param line_end number|nil last line of a range comment
 ---@return string[]|nil
-local function get_source_context(file, line, context_count)
+local function get_source_context(file, line, context_count, line_end)
     local git = require("review.core.git")
     local git_root = git.get_root()
     if not git_root then
@@ -63,7 +106,7 @@ local function get_source_context(file, line, context_count)
     end
 
     local start_idx = math.max(1, line - context_count)
-    local end_idx = math.min(#content, line + context_count)
+    local end_idx = math.min(#content, (line_end or line) + context_count)
 
     local context = {}
     for index = start_idx, end_idx do
@@ -125,34 +168,7 @@ function M.generate()
             end
             local language = language_cache[file]
 
-            -- For range comments, find the start display row and include the full range
-            local context
-            if comment.original_line_end and render_lines_data and comment.original_line then
-                local start_row = nil
-                local want_old_start = comment.side == "old"
-                for index, line in ipairs(render_lines_data) do
-                    local is_old = line.type == "delete"
-                    if is_old == want_old_start then
-                        local source = line.source_line or (is_old and line.old_line or line.new_line)
-                        if source == comment.original_line then
-                            start_row = index
-                            break
-                        end
-                    end
-                end
-                if start_row then
-                    local end_row = comment.line
-                    context = get_diff_context(
-                        render_lines_data,
-                        math.floor((start_row + end_row) / 2),
-                        math.max(context_count, math.ceil((end_row - start_row) / 2) + context_count)
-                    )
-                else
-                    context = get_diff_context(render_lines_data, comment.line, context_count)
-                end
-            else
-                context = get_diff_context(render_lines_data, comment.line, context_count)
-            end
+            local context = get_comment_diff_context(comment, render_lines_data, context_count)
 
             if context then
                 local fence = format.build_fence(context)
@@ -163,7 +179,7 @@ function M.generate()
                 table.insert(lines, fence)
                 table.insert(lines, "")
             else
-                local source_context = get_source_context(file, display_line, context_count)
+                local source_context = get_source_context(file, display_line, context_count, comment.original_line_end)
                 if source_context then
                     local fence = format.build_fence(source_context)
                     table.insert(lines, "*(no changes)*")
@@ -216,33 +232,7 @@ function M.generate_single(comment)
     local file_state = state.state.files[file]
     local render_lines_data = file_state and file_state.render_lines
 
-    local context
-    if comment.original_line_end and render_lines_data and comment.original_line then
-        local start_row = nil
-        local want_old_start = comment.side == "old"
-        for index, line in ipairs(render_lines_data) do
-            local is_old = line.type == "delete"
-            if is_old == want_old_start then
-                local source = line.source_line or (is_old and line.old_line or line.new_line)
-                if source == comment.original_line then
-                    start_row = index
-                    break
-                end
-            end
-        end
-        if start_row then
-            local end_row = comment.line
-            context = get_diff_context(
-                render_lines_data,
-                math.floor((start_row + end_row) / 2),
-                math.max(context_count, math.ceil((end_row - start_row) / 2) + context_count)
-            )
-        else
-            context = get_diff_context(render_lines_data, comment.line, context_count)
-        end
-    else
-        context = get_diff_context(render_lines_data, comment.line, context_count)
-    end
+    local context = get_comment_diff_context(comment, render_lines_data, context_count)
 
     if context then
         local fence = format.build_fence(context)
@@ -253,7 +243,7 @@ function M.generate_single(comment)
         table.insert(lines, fence)
         table.insert(lines, "")
     else
-        local source_context = get_source_context(file, display_line, context_count)
+        local source_context = get_source_context(file, display_line, context_count, comment.original_line_end)
         if source_context then
             local fence = format.build_fence(source_context)
             table.insert(lines, "*(no changes)*")

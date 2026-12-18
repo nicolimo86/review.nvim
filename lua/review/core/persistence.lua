@@ -154,6 +154,7 @@ function M.save()
                     line = comment.line,
                     original_line = comment.original_line,
                     side = comment.side,
+                    origin = comment.origin,
                     type = comment.type,
                     text = comment.text,
                     created_at = comment.created_at,

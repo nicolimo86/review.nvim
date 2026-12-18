@@ -3,6 +3,7 @@ local comment_list = require("review.ui.comment_list")
 local commit_list = require("review.ui.commit_list")
 local config = require("review.config")
 local diff_view = require("review.ui.diff_view")
+local file_comments = require("review.ui.file_comments")
 local file_tree = require("review.ui.file_tree")
 local git = require("review.core.git")
 local highlights = require("review.ui.highlights")
@@ -103,6 +104,7 @@ function M.open(opts)
 
     state.state.is_open = true
     state.state.diff_mode = opts and opts.diff_mode or config.get().ui.diff_view_mode
+    file_comments.start()
     log.info(
         "ui: layout mounted base_win=",
         layout.base_winid,
@@ -211,6 +213,22 @@ function M.open(opts)
     -- Initialize comment list
     comment_list.create(l.comment_list, {
         on_comment_select = function(comment)
+            if comment.origin == "file" then
+                local diff_split = layout.get_diff_view()
+                local root = git.get_root()
+                if diff_split and root and vim.api.nvim_win_is_valid(diff_split.winid) then
+                    vim.api.nvim_win_call(diff_split.winid, function()
+                        vim.cmd.edit(vim.fn.fnameescape(root .. "/" .. comment.file))
+                    end)
+                    local max_row = vim.api.nvim_buf_line_count(vim.api.nvim_win_get_buf(diff_split.winid))
+                    pcall(
+                        vim.api.nvim_win_set_cursor,
+                        diff_split.winid,
+                        { math.min(comment.original_line, max_row), 0 }
+                    )
+                end
+                return
+            end
             M.show_diff(comment.file)
             vim.schedule(function()
                 local diff_split = layout.get_diff_view()
@@ -295,6 +313,7 @@ function M.show_welcome()
     end
 
     local bufnr = diff_split.bufnr
+    diff_view.reclaim_window(diff_split)
     vim.api.nvim_set_option_value("readonly", false, { buf = bufnr })
     vim.api.nvim_set_option_value("modifiable", true, { buf = bufnr })
 
@@ -420,6 +439,7 @@ local function do_close(action)
     commit_list.destroy()
     branch_list.destroy()
     comment_list.destroy()
+    file_comments.stop()
     diff_view.destroy()
 
     -- Unmount layout

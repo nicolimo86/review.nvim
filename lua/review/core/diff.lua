@@ -300,6 +300,25 @@ function M.get_source_line(rendered_line_num, render_lines)
     return line.new_line, "new"
 end
 
+---Find the rendered row showing a source line on the given side
+---@param render_lines DiffLine[]|SplitLine[]
+---@param source_line number
+---@param side "old"|"new"|nil
+---@return number|nil row 1-based row, nil when the line is not part of the rendering
+function M.find_display_row(render_lines, source_line, side)
+    local want_old = side == "old"
+    for index, line in ipairs(render_lines) do
+        local is_old = line.type == "delete"
+        if is_old == want_old then
+            local source = line.source_line or (is_old and line.old_line or line.new_line)
+            if source == source_line then
+                return index
+            end
+        end
+    end
+    return nil
+end
+
 ---Resolve the new-side (working file) line to jump to for a given cursor row.
 ---
 ---When the cursor sits on an add or context line, its `new_line` is used directly.

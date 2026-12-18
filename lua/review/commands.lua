@@ -89,7 +89,18 @@ function M.setup()
             if #parts == 2 then
                 return vim.tbl_filter(function(item)
                     return vim.startswith(item, arg_lead)
-                end, { "close", "commit", "export", "gitlab", "inline", "log", "pick", "qc", "qp", "send" })
+                end, {
+                    "close",
+                    "commit",
+                    "export",
+                    "gitlab",
+                    "inline",
+                    "log",
+                    "pick",
+                    "qc",
+                    "qp",
+                    "send",
+                })
             end
             return {}
         end,
