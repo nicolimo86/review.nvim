@@ -2561,8 +2561,8 @@ function M.create(layout_component, file, callbacks)
         setup_keymaps(new_component.bufnr, callbacks, old_component.bufnr)
         setup_comment_focus_autocmd({ old_component.bufnr, new_component.bufnr }, new_component.bufnr, file)
 
-        pcall(vim.api.nvim_buf_set_name, old_component.bufnr, "Review (old): " .. file)
-        pcall(vim.api.nvim_buf_set_name, new_component.bufnr, "Review (new): " .. file)
+        ui_util.rename_buffer(old_component.bufnr, "Review (old): " .. file)
+        ui_util.rename_buffer(new_component.bufnr, "Review (new): " .. file)
 
         apply_diff_view_win_options(old_component.winid, old_component.bufnr)
         apply_diff_view_win_options(new_component.winid, new_component.bufnr)
@@ -2591,7 +2591,7 @@ function M.create(layout_component, file, callbacks)
 
     setup_keymaps(bufnr, callbacks)
     setup_comment_focus_autocmd({ bufnr }, bufnr, file)
-    pcall(vim.api.nvim_buf_set_name, bufnr, "Review: " .. file)
+    ui_util.rename_buffer(bufnr, "Review: " .. file)
     apply_diff_view_win_options(layout_component.winid, bufnr)
 
     focused_comment_line = nil
@@ -3040,7 +3040,7 @@ function M.create_commit_preview(layout_component, base, base_end, preview_callb
         vim.keymap.set("n", "<C-k>", "<Nop>", { buffer = bufnr, nowait = true })
     end
 
-    pcall(vim.api.nvim_buf_set_name, bufnr, "Review: commit preview")
+    ui_util.rename_buffer(bufnr, "Review: commit preview")
 
     if vim.api.nvim_win_is_valid(layout_component.winid) then
         vim.api.nvim_set_option_value("spell", false, { win = layout_component.winid })

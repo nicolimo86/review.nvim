@@ -363,4 +363,48 @@ function M.confirm(prompt, on_confirm)
     })
 end
 
+---Rename a buffer without leaving its old name behind.
+---nvim_buf_set_name works like :file: it keeps the old name in a new empty buffer and makes that
+---the alternate file, so <C-^> and the jumplist would land on a buffer for a path that does not exist.
+---@param bufnr number
+---@param name string
+---@return boolean ok
+function M.rename_buffer(bufnr, name)
+    if not vim.api.nvim_buf_is_valid(bufnr) then
+        return false
+    end
+    local old_name = vim.api.nvim_buf_get_name(bufnr)
+
+    -- The rename runs in a window showing the buffer, so that window's alternate changes too
+    local alternates = {}
+    local windows = vim.fn.win_findbuf(bufnr)
+    table.insert(windows, vim.api.nvim_get_current_win())
+    for _, winid in ipairs(windows) do
+        alternates[winid] = vim.api.nvim_win_call(winid, function()
+            return vim.fn.bufnr("#")
+        end)
+    end
+
+    local ok = pcall(vim.api.nvim_buf_set_name, bufnr, name)
+    if not ok or old_name == "" then
+        return ok
+    end
+
+    for _, other in ipairs(vim.api.nvim_list_bufs()) do
+        if other ~= bufnr and vim.api.nvim_buf_get_name(other) == old_name then
+            pcall(vim.api.nvim_buf_delete, other, { force = true })
+        end
+    end
+    for winid, alt in pairs(alternates) do
+        if alt > 0 and vim.api.nvim_win_is_valid(winid) and vim.api.nvim_buf_is_valid(alt) then
+            vim.api.nvim_win_call(winid, function()
+                if vim.fn.bufnr("#") ~= alt then
+                    pcall(vim.fn.setreg, "#", alt)
+                end
+            end)
+        end
+    end
+    return true
+end
+
 return M
