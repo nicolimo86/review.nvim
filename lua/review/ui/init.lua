@@ -102,10 +102,10 @@ function M.open(opts)
     local reopen = diff_view.pending_reopen
     diff_view.pending_reopen = nil
 
-    -- Whether this open is restoring a remembered jump position. Captured here
-    -- because the `reopen` local is cleared inside on_file_select (which runs
-    -- asynchronously), so it cannot be relied on for the end-of-open focus.
-    local restoring = reopen ~= nil and reopen.focus_diff ~= false
+    -- Whether to land in the diff pane: always on a fresh open, and on a reopen when that is
+    -- where the review was left. Captured here because the `reopen` local is cleared inside
+    -- on_file_select (which runs asynchronously), so it cannot be relied on for the end-of-open focus.
+    local focus_diff = reopen == nil or reopen.focus_diff ~= false
 
     -- A real file that was open in the diff window goes back there, instead of the first diff
     local restored_buffer = false
@@ -253,11 +253,10 @@ function M.open(opts)
         end)
     end)
 
-    -- Focus the diff pane when restoring a remembered jump position so the user
-    -- lands on the restored hunk (the async diff render places the cursor via
-    -- pending_restore_source_line). Otherwise focus the file tree as usual.
+    -- Focus the diff pane, even while it is still empty. On a restored position the async diff
+    -- render places the cursor via pending_restore_source_line. Otherwise focus the file tree.
     local focused_diff = false
-    if restoring then
+    if focus_diff then
         local diff_component = (state.state.diff_mode == "split" and not restored_buffer) and layout.get_diff_view_new()
             or layout.get_diff_view()
         if diff_component and vim.api.nvim_win_is_valid(diff_component.winid) then
