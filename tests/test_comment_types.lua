@@ -25,8 +25,8 @@ T["each type has all required fields"] = function()
     end
 end
 
-T["ORDER is exactly fix, note, question"] = function()
-    expect.equality(comment_types.ORDER, { "fix", "note", "question" })
+T["ORDER is exactly question, fix, note"] = function()
+    expect.equality(comment_types.ORDER, { "question", "fix", "note" })
 end
 
 T["every ORDER entry exists in TYPES"] = function()

@@ -30,6 +30,6 @@ M.TYPES = {
     },
 }
 
-M.ORDER = { "fix", "note", "question" }
+M.ORDER = { "question", "fix", "note" }
 
 return M
