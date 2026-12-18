@@ -1,21 +1,35 @@
 local M = {}
 
----Navigate to a layout component by getter name
----@param getter_name string Layout getter method name (e.g. "get_file_tree")
-local function navigate_to(getter_name)
-    local layout = require("review.ui.layout")
-    local component = layout[getter_name]()
+---Focus a layout component when its window is open
+---@param name string|nil Layout component name (e.g. "file_tree")
+local function focus_component(name)
+    local component = name and require("review.ui.layout").get_component(name)
     if component and component.winid and vim.api.nvim_win_is_valid(component.winid) then
         vim.api.nvim_set_current_win(component.winid)
     end
 end
 
+---Name of the visible panel `offset` steps away from `panel` in the bottom bar
+---@param panel string
+---@param offset number
+---@param wrap boolean
+---@return string|nil
+local function neighbour(panel, offset, wrap)
+    local names = require("review.ui.layout").visible_panels()
+    for index, name in ipairs(names) do
+        if name == panel then
+            local target = index + offset
+            if wrap then
+                target = ((target - 1) % #names) + 1
+            end
+            return names[target]
+        end
+    end
+    return nil
+end
+
 ---@class PanelNavigation
----@field tab_target string Layout getter name for Tab cycling
----@field h_target string|nil Layout getter name for h key (nil = Nop)
----@field l_target string|nil Layout getter name for l key (nil = Nop)
----@field cj_target string|nil Layout getter name for C-j (nil = boundary)
----@field ck_target string|nil Layout getter name for C-k (nil = boundary)
+---@field panel string Layout component name of this panel; neighbours follow the bar's visible panels
 ---@field scroll_keys? {down: string, up: string} Scroll keys (default "<C-d>"/"<C-u>")
 ---@field keymap_group? string Group name for help overlay tracking
 
@@ -74,55 +88,50 @@ function M.setup(bufnr, navigation, on_close, active_timers, map_function, on_es
         require("review.ui.push").push()
     end, { nowait = true, desc = "Push to remote", group = group })
 
+    local panel = navigation.panel
+
     map_function("<Tab>", function()
-        navigate_to(navigation.tab_target)
+        focus_component(neighbour(panel, 1, true))
     end, { nowait = true, desc = "Next pane", group = group })
 
-    if navigation.h_target then
-        map_function("h", function()
-            navigate_to(navigation.h_target)
-        end, { nowait = true, desc = "Previous panel", group = group })
-    else
-        vim.keymap.set("n", "h", "<Nop>", { buffer = bufnr, nowait = true })
-    end
+    map_function("h", function()
+        focus_component(neighbour(panel, -1, false))
+    end, { nowait = true, desc = "Previous panel", group = group })
 
-    if navigation.l_target then
-        map_function("l", function()
-            navigate_to(navigation.l_target)
-        end, { nowait = true, desc = "Next panel", group = group })
-    else
-        vim.keymap.set("n", "l", "<Nop>", { buffer = bufnr, nowait = true })
-    end
+    map_function("l", function()
+        focus_component(neighbour(panel, 1, false))
+    end, { nowait = true, desc = "Next panel", group = group })
+
+    map_function("gh", function()
+        require("review.ui.layout").toggle_history()
+    end, { nowait = true, desc = "Toggle branches & commits", group = group })
 
     vim.keymap.set("n", "<Left>", "<Nop>", { buffer = bufnr, nowait = true })
     vim.keymap.set("n", "<Right>", "<Nop>", { buffer = bufnr, nowait = true })
 
     local passthrough = require("review.config").get().navigation.passthrough
+    local panel_order = require("review.ui.layout").PANEL_ORDER
 
-    if not passthrough then
+    -- Files is always the leftmost panel and Comments the rightmost, so those edges are fixed
+    if panel ~= panel_order[1] then
+        vim.keymap.set("n", "<C-h>", function()
+            focus_component(neighbour(panel, -1, false))
+        end, { buffer = bufnr, nowait = true })
+    elseif not passthrough then
         vim.keymap.set("n", "<C-h>", "<Nop>", { buffer = bufnr, nowait = true })
     end
-    vim.keymap.set("n", "<C-l>", function()
-        local layout = require("review.ui.layout")
-        if layout.is_split_mode() then
-            navigate_to("get_diff_view_old")
-        else
-            navigate_to("get_diff_view")
-        end
-    end, { buffer = bufnr, nowait = true })
-    if navigation.cj_target then
-        vim.keymap.set("n", "<C-j>", function()
-            navigate_to(navigation.cj_target)
+    if panel ~= panel_order[#panel_order] then
+        vim.keymap.set("n", "<C-l>", function()
+            focus_component(neighbour(panel, 1, false))
         end, { buffer = bufnr, nowait = true })
     elseif not passthrough then
-        vim.keymap.set("n", "<C-j>", "<Nop>", { buffer = bufnr, nowait = true })
+        vim.keymap.set("n", "<C-l>", "<Nop>", { buffer = bufnr, nowait = true })
     end
-    if navigation.ck_target then
-        vim.keymap.set("n", "<C-k>", function()
-            navigate_to(navigation.ck_target)
-        end, { buffer = bufnr, nowait = true })
-    elseif not passthrough then
-        vim.keymap.set("n", "<C-k>", "<Nop>", { buffer = bufnr, nowait = true })
+    vim.keymap.set("n", "<C-k>", function()
+        focus_component("diff_view")
+    end, { buffer = bufnr, nowait = true })
+    if not passthrough then
+        vim.keymap.set("n", "<C-j>", "<Nop>", { buffer = bufnr, nowait = true })
     end
 end
 

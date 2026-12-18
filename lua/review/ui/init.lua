@@ -19,35 +19,13 @@ local M = {}
 -- Store original tabline setting
 local saved_showtabline = nil
 
----Update the branch info display in the top-left panel
+---Show the current branch in the Files panel title
 ---@param branch_name string
 local function update_branch_info(branch_name)
     if not layout.is_mounted() then
         return
     end
-    local branch_info = layout.get_branch_info()
-    if branch_info and vim.api.nvim_buf_is_valid(branch_info.bufnr) then
-        local display = " " .. (branch_name or "unknown")
-        if state.state.gitlab_mode then
-            display = display .. " [MR]"
-        end
-        vim.api.nvim_set_option_value("modifiable", true, { buf = branch_info.bufnr })
-        vim.api.nvim_buf_set_lines(branch_info.bufnr, 0, -1, false, { display })
-        vim.api.nvim_set_option_value("modifiable", false, { buf = branch_info.bufnr })
-
-        if state.state.gitlab_mode then
-            local ns = vim.api.nvim_create_namespace("review_branch_info")
-            vim.api.nvim_buf_clear_namespace(branch_info.bufnr, ns, 0, -1)
-            local line_text = vim.api.nvim_buf_get_lines(branch_info.bufnr, 0, 1, false)[1] or ""
-            local mr_start = line_text:find("%[MR%]")
-            if mr_start then
-                vim.api.nvim_buf_add_highlight(branch_info.bufnr, ns, "ReviewGitlabMode", 0, mr_start - 1, #line_text)
-            end
-        else
-            local ns = vim.api.nvim_create_namespace("review_branch_info")
-            vim.api.nvim_buf_clear_namespace(branch_info.bufnr, ns, 0, -1)
-        end
-    end
+    file_tree.set_branch_label(branch_name or "unknown", state.state.gitlab_mode)
 end
 
 ---Focus the first file in the file tree and show its diff, or show welcome
@@ -252,14 +230,15 @@ function M.open(opts)
         end,
     })
 
+    -- Panel modules are configured now, so the toggled-off Branches and Commits floats can close
+    layout.sync_history_panels()
+
     -- Populate branch info
-    if l.branch_info then
-        git.get_current_branch(function(branch_name)
-            vim.schedule(function()
-                update_branch_info(branch_name)
-            end)
+    git.get_current_branch(function(branch_name)
+        vim.schedule(function()
+            update_branch_info(branch_name)
         end)
-    end
+    end)
 
     -- Focus the diff pane when restoring a remembered jump position so the user
     -- lands on the restored hunk (the async diff render places the cursor via

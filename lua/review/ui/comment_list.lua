@@ -499,6 +499,7 @@ local function setup_keymaps(bufnr)
     local map = ui_util.create_buffer_mapper(bufnr, registered_keymaps)
 
     map("?", show_help, { nowait = true, desc = "Show help" })
+    map("g?", show_help, { nowait = true, desc = "Show help" })
 
     map("j", function()
         if not M.current then
@@ -602,11 +603,7 @@ local function setup_keymaps(bufnr)
 
     local panel_keymaps = require("review.ui.panel_keymaps")
     panel_keymaps.setup(bufnr, {
-        tab_target = "get_file_tree",
-        h_target = "get_commit_list",
-        l_target = nil,
-        cj_target = nil,
-        ck_target = "get_commit_list",
+        panel = "comment_list",
     }, function()
         if callbacks.on_close then
             callbacks.on_close()

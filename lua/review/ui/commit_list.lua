@@ -323,6 +323,7 @@ local function setup_keymaps(bufnr)
     local map = ui_util.create_buffer_mapper(bufnr, registered_keymaps)
 
     map("?", show_help, { nowait = true, desc = "Show help" })
+    map("g?", show_help, { nowait = true, desc = "Show help" })
 
     map("j", function()
         if not M.current then
@@ -392,11 +393,7 @@ local function setup_keymaps(bufnr)
 
     local panel_keymaps = require("review.ui.panel_keymaps")
     panel_keymaps.setup(bufnr, {
-        tab_target = "get_comment_list",
-        h_target = "get_branch_list",
-        l_target = "get_comment_list",
-        cj_target = "get_comment_list",
-        ck_target = "get_branch_list",
+        panel = "commit_list",
         scroll_keys = { down = "J", up = "K" },
     }, function()
         if callbacks.on_close then

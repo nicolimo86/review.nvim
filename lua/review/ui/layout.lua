@@ -8,7 +8,6 @@ local M = {}
 ---@field winid number
 
 ---@class ReviewLayout
----@field branch_info ReviewLayoutComponent
 ---@field file_tree ReviewLayoutComponent
 ---@field commit_list ReviewLayoutComponent
 ---@field branch_list ReviewLayoutComponent
@@ -35,9 +34,13 @@ M.pad_winid = nil
 ---@type number|nil
 M.pad_bufnr = nil
 
----Sidebar content width from a manual resize; survives close/reopen within the session
+---Bottom bar height (padding split rows) from a manual resize; survives close/reopen within the session
 ---@type number|nil
-M.sidebar_width = nil
+M.bar_height = nil
+
+---Whether the Branches and Commits panels are shown in the bottom bar; survives close/reopen
+---@type boolean
+M.history_visible = false
 
 ---@type number|nil
 local resize_autocmd_id = nil
@@ -45,26 +48,26 @@ local resize_autocmd_id = nil
 ---@type number|nil
 local win_resized_autocmd_id = nil
 
----@class SidebarPanelDef
+---@class BarPanelDef
 ---@field name string Key in ReviewLayout
 ---@field title string Display title for float border
 ---@field filetype string Buffer filetype
----@field is_interactive boolean Whether this panel gets cursorline/active highlight
----@field height_weight number|nil Weight for height calculation (default 1.0)
+---@field history boolean|nil Shown only while history_visible (toggled with gh)
+---@field width_weight number Share of the bar width
 
-local SIDEBAR_PANELS = {
-    { name = "branch_info", title = "Branch", filetype = "review-branch-info", is_interactive = false },
-    { name = "file_tree", title = "Files", filetype = "review-tree", is_interactive = true },
-    { name = "branch_list", title = "Branches", filetype = "review-branches", is_interactive = true },
-    { name = "commit_list", title = "Commits", filetype = "review-commits", is_interactive = true },
-    {
-        name = "comment_list",
-        title = "Comments",
-        filetype = "review-comments",
-        is_interactive = true,
-        height_weight = 0.5,
-    },
+---Panels of the bottom bar, left to right
+local PANELS = {
+    { name = "file_tree", title = "Files", filetype = "review-tree", width_weight = 1.0 },
+    { name = "branch_list", title = "Branches", filetype = "review-branches", history = true, width_weight = 0.6 },
+    { name = "commit_list", title = "Commits", filetype = "review-commits", history = true, width_weight = 1.0 },
+    { name = "comment_list", title = "Comments", filetype = "review-comments", width_weight = 1.0 },
 }
+
+---@type string[]
+M.PANEL_ORDER = {}
+for _, panel in ipairs(PANELS) do
+    table.insert(M.PANEL_ORDER, panel.name)
+end
 
 local PANEL_MODULES = {
     branch_list = "review.ui.branch_list",
@@ -72,17 +75,27 @@ local PANEL_MODULES = {
     comment_list = "review.ui.comment_list",
 }
 
-local INTERACTIVE_SIDEBAR_PANELS = {}
-for _, panel in ipairs(SIDEBAR_PANELS) do
-    if panel.is_interactive then
-        table.insert(INTERACTIVE_SIDEBAR_PANELS, panel)
-    end
+local BAR_HEIGHT_RATIO = 0.2
+local MIN_BAR_HEIGHT = 5
+local MIN_DIFF_HEIGHT = 5
+
+---@param panel BarPanelDef
+---@return boolean
+local function is_panel_shown(panel)
+    return not panel.history or M.history_visible
 end
 
-local SIDEBAR_PANEL_COUNT = #INTERACTIVE_SIDEBAR_PANELS
-local BRANCH_INFO_HEIGHT = 1
-local BRANCH_INFO_OUTER_HEIGHT = BRANCH_INFO_HEIGHT + 2
-local SIDEBAR_BORDER_ROWS = (SIDEBAR_PANEL_COUNT + 1) * 2
+---Names of the panels the bar shows, left to right
+---@return string[]
+function M.visible_panels()
+    local names = {}
+    for _, panel in ipairs(PANELS) do
+        if is_panel_shown(panel) then
+            table.insert(names, panel.name)
+        end
+    end
+    return names
+end
 
 ---@type number|nil
 local focus_autocmd_id = nil
@@ -100,7 +113,7 @@ local function update_border_highlights()
         return
     end
     local current_win = vim.api.nvim_get_current_win()
-    for _, panel_def in ipairs(INTERACTIVE_SIDEBAR_PANELS) do
+    for _, panel_def in ipairs(PANELS) do
         local component = M.current[panel_def.name]
         if component and vim.api.nvim_win_is_valid(component.winid) then
             if component.winid == current_win then
@@ -112,11 +125,6 @@ local function update_border_highlights()
                 vim.api.nvim_set_option_value("cursorline", false, { win = component.winid })
             end
         end
-    end
-    local branch_info = M.current.branch_info
-    if branch_info and vim.api.nvim_win_is_valid(branch_info.winid) then
-        vim.api.nvim_set_option_value("winhighlight", INACTIVE_WINHIGHLIGHT, { win = branch_info.winid })
-        vim.api.nvim_set_option_value("cursorline", false, { win = branch_info.winid })
     end
     local diff_panels = { M.current.diff_view, M.current.diff_view_old, M.current.diff_view_new }
     for _, component in ipairs(diff_panels) do
@@ -131,93 +139,50 @@ local function update_border_highlights()
     end
 end
 
-local MIN_SIDEBAR_WIDTH = 10
-
----Sidebar content width: the manual resize if any, otherwise the configured percentage
+---Bottom bar height in rows of the padding split: the manual resize if any, otherwise a share of the screen
 ---@return number
-local function default_sidebar_content_width()
-    local width = M.sidebar_width or math.floor(vim.o.columns * config.get().ui.file_tree_width / 100)
-    return math.max(math.min(width, vim.o.columns - MIN_SIDEBAR_WIDTH - 4), MIN_SIDEBAR_WIDTH - 2)
+local function default_bar_height()
+    local height = M.bar_height or math.floor(vim.o.lines * BAR_HEIGHT_RATIO)
+    return math.max(math.min(height, vim.o.lines - MIN_DIFF_HEIGHT - 4), MIN_BAR_HEIGHT)
 end
 
----Calculate floating window positions for all panes
----@param sidebar_visible boolean
----@param sidebar_content_width_override number|nil Override sidebar content width (from manual resize)
----@return table positions
-local function calculate_positions(sidebar_visible, sidebar_content_width_override)
-    local columns = vim.o.columns
-    local lines = vim.o.lines
-    local total_height = lines - 2
+---Rows of the padding split's own statusline, which the panel floats also cover
+---@return number
+local function pad_statusline_rows()
+    local laststatus = vim.o.laststatus
+    return (laststatus == 1 or laststatus == 2) and 1 or 0
+end
 
-    local sidebar_content_width = sidebar_content_width_override or default_sidebar_content_width()
-
+---Float positions of the visible bar panels, laid over the padding split
+---@return table<string, {row: number, col: number, width: number, height: number}>
+local function calculate_panel_positions()
     local positions = {}
+    if not M.pad_winid or not vim.api.nvim_win_is_valid(M.pad_winid) then
+        return positions
+    end
 
-    if sidebar_visible then
-        local sidebar_outer_width = sidebar_content_width + 2
-        local diff_content_width = columns - sidebar_outer_width - 2
-        local diff_col = sidebar_outer_width
+    local row = vim.fn.win_screenpos(M.pad_winid)[1] - 1
+    local outer_height = vim.api.nvim_win_get_height(M.pad_winid) + pad_statusline_rows()
+    local content_height = math.max(outer_height - 2, 1)
 
-        local available_content = total_height - SIDEBAR_BORDER_ROWS - BRANCH_INFO_HEIGHT
-
-        local total_weight = 0
-        for _, panel in ipairs(INTERACTIVE_SIDEBAR_PANELS) do
-            total_weight = total_weight + (panel.height_weight or 1.0)
+    local shown = {}
+    local total_weight = 0
+    for _, panel in ipairs(PANELS) do
+        if is_panel_shown(panel) then
+            table.insert(shown, panel)
+            total_weight = total_weight + panel.width_weight
         end
+    end
 
-        local panel_heights = {}
-        local allocated = 0
-        for panel_index, panel in ipairs(INTERACTIVE_SIDEBAR_PANELS) do
-            local weight = panel.height_weight or 1.0
-            local height
-            if panel_index == 1 then
-                local base = math.floor(available_content * weight / total_weight)
-                height = base
-            else
-                height = math.floor(available_content * weight / total_weight)
-            end
-            panel_heights[panel.name] = height
-            allocated = allocated + height
-        end
-
-        local remainder = available_content - allocated
-        if remainder > 0 then
-            panel_heights[INTERACTIVE_SIDEBAR_PANELS[1].name] = panel_heights[INTERACTIVE_SIDEBAR_PANELS[1].name]
-                + remainder
-        end
-
-        positions.branch_info = {
-            row = 0,
-            col = 0,
-            width = sidebar_content_width,
-            height = BRANCH_INFO_HEIGHT,
-        }
-
-        local current_row = BRANCH_INFO_OUTER_HEIGHT
-        for _, panel in ipairs(INTERACTIVE_SIDEBAR_PANELS) do
-            local height = panel_heights[panel.name]
-            positions[panel.name] = {
-                row = current_row,
-                col = 0,
-                width = sidebar_content_width,
-                height = height,
-            }
-            current_row = current_row + height + 2
-        end
-
-        positions.diff_view = {
-            row = 0,
-            col = diff_col,
-            width = diff_content_width,
-            height = total_height - 2,
-        }
-    else
-        positions.diff_view = {
-            row = 0,
-            col = 0,
-            width = columns - 2,
-            height = total_height - 2,
-        }
+    local available = vim.o.columns - 2 * #shown
+    local col = 0
+    local allocated = 0
+    for index, panel in ipairs(shown) do
+        local width = index == #shown and (available - allocated)
+            or math.floor(available * panel.width_weight / total_weight)
+        positions[panel.name] = { row = row, col = col, width = math.max(width, 1), height = content_height }
+        allocated = allocated + width
+        col = col + width + 2
     end
 
     return positions
@@ -289,6 +254,72 @@ local function open_float(bufnr, pos, title)
     return vim.api.nvim_open_win(bufnr, false, float_opts)
 end
 
+---Open the padding split the bar floats sit on, across the full width at the bottom of the tab
+local function open_pad()
+    local pad_buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_set_option_value("buftype", "nofile", { buf = pad_buf })
+    vim.api.nvim_set_option_value("bufhidden", "wipe", { buf = pad_buf })
+    vim.api.nvim_set_option_value("buflisted", false, { buf = pad_buf })
+    vim.api.nvim_set_option_value("swapfile", false, { buf = pad_buf })
+
+    local pad_win = vim.api.nvim_open_win(pad_buf, false, { split = "below", win = -1, height = default_bar_height() })
+    vim.api.nvim_set_option_value("number", false, { win = pad_win })
+    vim.api.nvim_set_option_value("relativenumber", false, { win = pad_win })
+    vim.api.nvim_set_option_value("signcolumn", "no", { win = pad_win })
+    vim.api.nvim_set_option_value("cursorline", false, { win = pad_win })
+    vim.api.nvim_set_option_value("winfixheight", true, { win = pad_win })
+    vim.api.nvim_set_option_value("statusline", " ", { win = pad_win })
+    vim.api.nvim_set_option_value(
+        "winhighlight",
+        "Normal:Normal,EndOfBuffer:Normal,WinSeparator:Normal",
+        { win = pad_win }
+    )
+    vim.api.nvim_set_option_value("fillchars", "eob: ,vert: ", { win = pad_win })
+
+    M.pad_winid = pad_win
+    M.pad_bufnr = pad_buf
+end
+
+---Open a bar panel float on its existing buffer and point its module at the new window
+---@param panel_def BarPanelDef
+---@param pos table {row, col, width, height}
+local function open_panel(panel_def, pos)
+    local component = M.current[panel_def.name]
+    local winid = open_float(component.bufnr, pos, " " .. panel_def.title)
+    apply_tree_win_options(winid)
+    component.winid = winid
+    if panel_def.name == "file_tree" then
+        require("review.ui.file_tree").set_winid(winid)
+    elseif PANEL_MODULES[panel_def.name] then
+        local panel_module = require(PANEL_MODULES[panel_def.name])
+        if panel_module.current then
+            panel_module.current.winid = winid
+        end
+    end
+end
+
+---Move every shown panel float to its slot, opening the ones that have no window yet
+local function place_panels()
+    local positions = calculate_panel_positions()
+    for _, panel_def in ipairs(PANELS) do
+        local component = M.current[panel_def.name]
+        local pos = positions[panel_def.name]
+        if component and pos then
+            if vim.api.nvim_win_is_valid(component.winid or -1) then
+                vim.api.nvim_win_set_config(component.winid, {
+                    relative = "editor",
+                    row = pos.row,
+                    col = pos.col,
+                    width = pos.width,
+                    height = pos.height,
+                })
+            else
+                open_panel(panel_def, pos)
+            end
+        end
+    end
+end
+
 ---Create the main layout with floating windows in a new tab
 ---@return ReviewLayout
 function M.create()
@@ -299,40 +330,13 @@ function M.create()
     M.review_tab = vim.api.nvim_get_current_tabpage()
 
     -- The base window becomes the diff pane (a normal window, no compositor overhead).
-    -- We create a left padding split that the sidebar floats sit on top of.
+    -- A padding split at the bottom reserves the rows the bar floats sit on top of.
     local diff_buf = create_panel_buffer("review-diff")
     local base_win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(base_win, diff_buf)
-
-    local sidebar_content_width = default_sidebar_content_width()
-    local sidebar_outer_width = sidebar_content_width + 2
-
-    -- Create a left padding split for the sidebar to float over
-    vim.cmd("topleft " .. sidebar_outer_width .. "vsplit")
-    local pad_win = vim.api.nvim_get_current_win()
-    local pad_buf = vim.api.nvim_create_buf(false, true)
-    vim.api.nvim_win_set_buf(pad_win, pad_buf)
-    vim.api.nvim_set_option_value("buftype", "nofile", { buf = pad_buf })
-    vim.api.nvim_set_option_value("bufhidden", "wipe", { buf = pad_buf })
-    vim.api.nvim_set_option_value("buflisted", false, { buf = pad_buf })
-    vim.api.nvim_set_option_value("swapfile", false, { buf = pad_buf })
-    vim.api.nvim_set_option_value("number", false, { win = pad_win })
-    vim.api.nvim_set_option_value("relativenumber", false, { win = pad_win })
-    vim.api.nvim_set_option_value("signcolumn", "no", { win = pad_win })
-    vim.api.nvim_set_option_value("cursorline", false, { win = pad_win })
-    vim.api.nvim_set_option_value("winfixwidth", true, { win = pad_win })
-    vim.api.nvim_set_option_value(
-        "winhighlight",
-        "Normal:Normal,EndOfBuffer:Normal,WinSeparator:Normal",
-        { win = pad_win }
-    )
-    vim.api.nvim_set_option_value("fillchars", "eob: ,vert: ", { win = pad_win })
-
-    -- Focus back on the diff (right) window
-    vim.api.nvim_set_current_win(base_win)
     M.base_winid = base_win
-    M.pad_winid = pad_win
-    M.pad_bufnr = pad_buf
+
+    open_pad()
 
     apply_diff_win_options(base_win)
 
@@ -348,21 +352,21 @@ function M.create()
     -- Ensure this window is recognized as most-recently-visited by sidekick.nvim
     vim.w[base_win].sidekick_visit = vim.uv.hrtime()
 
-    local positions = calculate_positions(true)
-
     M.current = {}
-
-    for _, panel_def in ipairs(SIDEBAR_PANELS) do
-        local bufnr = create_panel_buffer(panel_def.filetype)
-        local winid = open_float(bufnr, positions[panel_def.name], " " .. panel_def.title)
-        apply_tree_win_options(winid)
-        if not panel_def.is_interactive then
-            vim.api.nvim_set_option_value("cursorline", false, { win = winid })
-        end
-        M.current[panel_def.name] = { bufnr = bufnr, winid = winid }
+    for _, panel_def in ipairs(PANELS) do
+        M.current[panel_def.name] = { bufnr = create_panel_buffer(panel_def.filetype) }
     end
-
     M.current.diff_view = { bufnr = diff_buf, winid = base_win }
+
+    -- Panel modules configure their window on create, so hidden panels get one too;
+    -- ui.open closes them through sync_history_panels() once the modules exist.
+    place_panels()
+    local fallback_pos = calculate_panel_positions().file_tree
+    for _, panel_def in ipairs(PANELS) do
+        if not is_panel_shown(panel_def) then
+            open_panel(panel_def, fallback_pos)
+        end
+    end
 
     resize_autocmd_id = vim.api.nvim_create_autocmd("VimResized", {
         callback = function()
@@ -372,41 +376,21 @@ function M.create()
 
     win_resized_autocmd_id = vim.api.nvim_create_autocmd("WinResized", {
         callback = function()
-            if not M.current then
+            if not M.current or not M.is_file_tree_visible() then
                 return
             end
             if not M.pad_winid or not vim.api.nvim_win_is_valid(M.pad_winid) then
                 return
             end
-            if not M.is_file_tree_visible() then
-                return
-            end
-
-            local pad_width = vim.api.nvim_win_get_width(M.pad_winid)
-            -- Enforce minimum sidebar width
-            if pad_width < MIN_SIDEBAR_WIDTH then
-                vim.api.nvim_win_set_width(M.pad_winid, MIN_SIDEBAR_WIDTH)
-                pad_width = MIN_SIDEBAR_WIDTH
-            end
-
-            -- Sidebar content width is pad width minus border (2 cols)
-            local sidebar_content_width = math.max(pad_width - 2, 1)
-            M.sidebar_width = sidebar_content_width
-            local positions = calculate_positions(true, sidebar_content_width)
-
-            for _, panel_def in ipairs(SIDEBAR_PANELS) do
-                local component = M.current[panel_def.name]
-                local pos = positions[panel_def.name]
-                if component and pos and vim.api.nvim_win_is_valid(component.winid) then
-                    vim.api.nvim_win_set_config(component.winid, {
-                        relative = "editor",
-                        row = pos.row,
-                        col = pos.col,
-                        width = math.max(pos.width, 1),
-                        height = math.max(pos.height, 1),
-                    })
+            if vim.tbl_contains(vim.v.event.windows or {}, M.pad_winid) then
+                local pad_height = vim.api.nvim_win_get_height(M.pad_winid)
+                if pad_height < MIN_BAR_HEIGHT then
+                    vim.api.nvim_win_set_height(M.pad_winid, MIN_BAR_HEIGHT)
+                    pad_height = MIN_BAR_HEIGHT
                 end
+                M.bar_height = pad_height
             end
+            place_panels()
         end,
     })
 
@@ -437,24 +421,14 @@ function M.create()
     return M.current
 end
 
----Reposition diff windows (unified or split) to fill the given area.
----The diff pane is a normal window; resizing is done via the padding split width.
----@param diff_pos table {row, col, width, height}
-local function reposition_diff_windows(diff_pos)
-    -- Resize the padding window to match the sidebar width
-    if M.pad_winid and vim.api.nvim_win_is_valid(M.pad_winid) then
-        vim.api.nvim_win_set_width(M.pad_winid, math.max(diff_pos.col, 1))
+---Balance the split diff panes, which share the full width above the bar
+local function balance_split_panes()
+    if not M.is_split_mode() then
+        return
     end
-
-    if M.is_split_mode() then
-        local old_component = M.current.diff_view_old
-        local new_component = M.current.diff_view_new
-        -- In split mode, old and new are real vsplits; just balance widths
-        if old_component and vim.api.nvim_win_is_valid(old_component.winid) then
-            local half_width = math.floor(diff_pos.width / 2)
-            vim.api.nvim_win_set_width(old_component.winid, math.max(half_width, 1))
-        end
-        -- The new component gets the remainder automatically
+    local old_component = M.current.diff_view_old
+    if old_component and vim.api.nvim_win_is_valid(old_component.winid) then
+        vim.api.nvim_win_set_width(old_component.winid, math.max(math.floor(vim.o.columns / 2), 1))
     end
 end
 
@@ -464,40 +438,22 @@ function M.reposition()
         return
     end
 
-    local sidebar_visible = M.is_file_tree_visible()
-    local positions = calculate_positions(sidebar_visible)
-    log.debug("layout: reposition", vim.o.columns .. "x" .. vim.o.lines, "sidebar=" .. tostring(sidebar_visible))
+    local bar_visible = M.is_file_tree_visible()
+    log.debug("layout: reposition", vim.o.columns .. "x" .. vim.o.lines, "bar=" .. tostring(bar_visible))
 
-    if sidebar_visible then
-        for _, panel_def in ipairs(SIDEBAR_PANELS) do
-            local component = M.current[panel_def.name]
-            local pos = positions[panel_def.name]
-            if component and pos and vim.api.nvim_win_is_valid(component.winid) then
-                vim.api.nvim_win_set_config(component.winid, {
-                    relative = "editor",
-                    row = pos.row,
-                    col = pos.col,
-                    width = math.max(pos.width, 1),
-                    height = math.max(pos.height, 1),
-                    title = " " .. panel_def.title .. " ",
-                    title_pos = "left",
-                })
-            end
-        end
+    if bar_visible and M.pad_winid and vim.api.nvim_win_is_valid(M.pad_winid) then
+        vim.api.nvim_win_set_height(M.pad_winid, default_bar_height())
+        place_panels()
     end
 
-    reposition_diff_windows(positions.diff_view)
+    balance_split_panes()
 end
 
 ---Check if a window is part of the layout but has no keymaps to escape from
 ---@param winid number
 ---@return boolean
 function M.is_passive_window(winid)
-    if winid == M.pad_winid then
-        return true
-    end
-    local branch_info = M.current and M.current.branch_info
-    return branch_info ~= nil and branch_info.winid == winid
+    return winid ~= nil and winid == M.pad_winid
 end
 
 ---Move focus off a passive layout window onto the next usable one
@@ -548,7 +504,7 @@ function M.is_layout_window(winid)
         return false
     end
     local component_names = { "diff_view", "diff_view_old", "diff_view_new" }
-    for _, panel_def in ipairs(SIDEBAR_PANELS) do
+    for _, panel_def in ipairs(PANELS) do
         table.insert(component_names, panel_def.name)
     end
     for _, name in ipairs(component_names) do
@@ -560,16 +516,16 @@ function M.is_layout_window(winid)
     return false
 end
 
----Check if file tree is currently visible
+---Check if the bottom bar (whose Files panel is always shown) is currently visible
 ---@return boolean
 function M.is_file_tree_visible()
     if not M.current then
         return false
     end
-    return vim.api.nvim_win_is_valid(M.current.file_tree.winid)
+    return vim.api.nvim_win_is_valid(M.current.file_tree.winid or -1)
 end
 
----Hide the file tree panel (and commit list and branch list)
+---Hide the bottom bar, giving the diff the full height
 function M.hide_file_tree()
     if not M.current then
         return
@@ -586,61 +542,59 @@ function M.hide_file_tree()
         vim.api.nvim_set_current_win(focus_win)
     end
 
-    for _, panel_def in ipairs(SIDEBAR_PANELS) do
-        local name = panel_def.name
-        local component = M.current[name]
-        if component and vim.api.nvim_win_is_valid(component.winid) then
+    for _, panel_def in ipairs(PANELS) do
+        local component = M.current[panel_def.name]
+        if component and vim.api.nvim_win_is_valid(component.winid or -1) then
             vim.api.nvim_win_close(component.winid, true)
         end
     end
 
-    -- Hide the padding window (set width to 1, minimum)
     if M.pad_winid and vim.api.nvim_win_is_valid(M.pad_winid) then
-        vim.api.nvim_win_set_width(M.pad_winid, 1)
+        vim.api.nvim_win_close(M.pad_winid, true)
+    end
+    M.pad_winid = nil
+    M.pad_bufnr = nil
+end
+
+---Show the bottom bar again, re-opening the panel windows on their existing buffers
+function M.show_file_tree()
+    if not M.current or M.is_file_tree_visible() then
+        return
+    end
+
+    if not M.pad_winid or not vim.api.nvim_win_is_valid(M.pad_winid) then
+        open_pad()
+    end
+    place_panels()
+    balance_split_panes()
+end
+
+---Close the Branches and Commits floats while they are toggled off
+function M.sync_history_panels()
+    if not M.current or not M.is_file_tree_visible() then
+        return
+    end
+
+    local focused = vim.api.nvim_get_current_win()
+    local closed_focused = false
+    for _, panel_def in ipairs(PANELS) do
+        local component = M.current[panel_def.name]
+        if not is_panel_shown(panel_def) and component and vim.api.nvim_win_is_valid(component.winid or -1) then
+            closed_focused = closed_focused or component.winid == focused
+            vim.api.nvim_win_close(component.winid, true)
+        end
+    end
+    place_panels()
+
+    if closed_focused then
+        vim.api.nvim_set_current_win(M.current.file_tree.winid)
     end
 end
 
----Show the file tree panel (re-open the windows with existing buffers)
-function M.show_file_tree()
-    if not M.current then
-        return
-    end
-
-    local tree = M.current.file_tree
-    if vim.api.nvim_win_is_valid(tree.winid) then
-        return
-    end
-
-    local positions = calculate_positions(true)
-
-    -- Restore padding window width for sidebar
-    if M.pad_winid and vim.api.nvim_win_is_valid(M.pad_winid) then
-        local sidebar_outer_width = default_sidebar_content_width() + 2
-        vim.api.nvim_win_set_width(M.pad_winid, sidebar_outer_width)
-    end
-
-    for _, panel_def in ipairs(SIDEBAR_PANELS) do
-        local component = M.current[panel_def.name]
-        local pos = positions[panel_def.name]
-        if component and pos then
-            local winid = open_float(component.bufnr, pos, " " .. panel_def.title)
-            apply_tree_win_options(winid)
-            if not panel_def.is_interactive then
-                vim.api.nvim_set_option_value("cursorline", false, { win = winid })
-            end
-            component.winid = winid
-            if panel_def.name == "file_tree" then
-                require("review.ui.file_tree").set_winid(winid)
-            elseif PANEL_MODULES[panel_def.name] then
-                local panel_module = require(PANEL_MODULES[panel_def.name])
-                if panel_module.current then
-                    panel_module.current.winid = winid
-                end
-            end
-        end
-    end
-
-    reposition_diff_windows(positions.diff_view)
+---Show or hide the Branches and Commits panels in the bottom bar
+function M.toggle_history()
+    M.history_visible = not M.history_visible
+    M.sync_history_panels()
 end
 
 ---Toggle the file tree panel visibility
@@ -697,11 +651,7 @@ function M.enter_split_mode()
     apply_diff_win_options(new_win)
 
     -- Balance the widths
-    local sidebar_visible = M.is_file_tree_visible()
-    local positions = calculate_positions(sidebar_visible)
-    local diff_pos = positions.diff_view
-    local half_width = math.floor(diff_pos.width / 2)
-    vim.api.nvim_win_set_width(old_win, math.max(half_width, 1))
+    vim.api.nvim_win_set_width(old_win, math.max(math.floor(vim.o.columns / 2), 1))
 
     vim.api.nvim_set_option_value("scrollbind", true, { win = old_win })
     vim.api.nvim_set_option_value("cursorbind", true, { win = old_win })
@@ -823,10 +773,10 @@ function M.unmount()
         -- Close sidebar float windows
         local float_wins = {}
         local panel_buffers = {}
-        for _, panel_def in ipairs(SIDEBAR_PANELS) do
+        for _, panel_def in ipairs(PANELS) do
             local component = M.current[panel_def.name]
             if component then
-                if vim.api.nvim_win_is_valid(component.winid) then
+                if vim.api.nvim_win_is_valid(component.winid or -1) then
                     table.insert(float_wins, component.winid)
                 end
                 table.insert(panel_buffers, component.bufnr)
@@ -887,11 +837,6 @@ end
 ---@return ReviewLayoutComponent|nil
 function M.get_component(name)
     return M.current and M.current[name]
-end
-
----@return ReviewLayoutComponent|nil
-function M.get_branch_info()
-    return M.get_component("branch_info")
 end
 
 ---@return ReviewLayoutComponent|nil

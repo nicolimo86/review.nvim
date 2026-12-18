@@ -2178,14 +2178,12 @@ local function focus_sidebar()
     end
 end
 
----Move focus one pane to the left of the split "new" pane, falling back to the sidebar
+---Move focus from the split "new" pane to the "old" pane on its left
 local function focus_left_of_new()
     local old_component = layout.get_diff_view_old()
     if old_component and vim.api.nvim_win_is_valid(old_component.winid) then
         vim.api.nvim_set_current_win(old_component.winid)
-        return
     end
-    focus_sidebar()
 end
 
 ---Copy all comments to the clipboard, send them to tmux, and clear them once the paste lands
@@ -2342,28 +2340,28 @@ local function setup_keymaps(bufnr, callbacks, old_bufnr)
     local passthrough = require("review.config").get().navigation.passthrough
 
     if old_bufnr then
-        vim.keymap.set("n", "<C-h>", focus_sidebar, { buffer = old_bufnr, nowait = true })
         vim.keymap.set("n", "<C-l>", function()
             local new_component = layout.get_diff_view_new()
             if new_component and vim.api.nvim_win_is_valid(new_component.winid) then
                 vim.api.nvim_set_current_win(new_component.winid)
             end
         end, { buffer = old_bufnr, nowait = true })
-
         vim.keymap.set("n", "<C-h>", focus_left_of_new, { buffer = bufnr, nowait = true })
         if not passthrough then
+            vim.keymap.set("n", "<C-h>", "<Nop>", { buffer = old_bufnr, nowait = true })
             vim.keymap.set("n", "<C-l>", "<Nop>", { buffer = bufnr, nowait = true })
         end
+    elseif not passthrough then
+        vim.keymap.set("n", "<C-h>", "<Nop>", { buffer = bufnr, nowait = true })
+        vim.keymap.set("n", "<C-l>", "<Nop>", { buffer = bufnr, nowait = true })
     else
-        vim.keymap.set("n", "<C-h>", focus_sidebar, { buffer = bufnr, nowait = true })
-        if not passthrough then
-            vim.keymap.set("n", "<C-l>", "<Nop>", { buffer = bufnr, nowait = true })
-        end
+        -- Drop the split-mode binding left on this buffer so a global <C-h> reaches it again
+        pcall(vim.keymap.del, "n", "<C-h>", { buffer = bufnr })
     end
 
-    if not passthrough then
-        for _, target_bufnr in ipairs(all_bufnrs) do
-            vim.keymap.set("n", "<C-j>", "<Nop>", { buffer = target_bufnr, nowait = true })
+    for _, target_bufnr in ipairs(all_bufnrs) do
+        vim.keymap.set("n", "<C-j>", focus_sidebar, { buffer = target_bufnr, nowait = true })
+        if not passthrough then
             vim.keymap.set("n", "<C-k>", "<Nop>", { buffer = target_bufnr, nowait = true })
         end
     end
@@ -2386,6 +2384,7 @@ local function setup_keymaps(bufnr, callbacks, old_bufnr)
         require("review").export()
     end, { nowait = true, desc = "Export comments to clipboard", group = "General" }, all_bufnrs)
     map("?", show_help, { desc = "Show help", group = "General" }, all_bufnrs)
+    map("g?", show_help, { desc = "Show help", group = "General" }, all_bufnrs)
 end
 
 ---Apply common window options to a diff view window
@@ -3034,10 +3033,10 @@ function M.create_commit_preview(layout_component, base, base_end, preview_callb
 
     -- Navigation keymaps for commit preview
     local passthrough = require("review.config").get().navigation.passthrough
-    vim.keymap.set("n", "<C-h>", focus_sidebar, { buffer = bufnr, nowait = true })
+    vim.keymap.set("n", "<C-j>", focus_sidebar, { buffer = bufnr, nowait = true })
     if not passthrough then
+        vim.keymap.set("n", "<C-h>", "<Nop>", { buffer = bufnr, nowait = true })
         vim.keymap.set("n", "<C-l>", "<Nop>", { buffer = bufnr, nowait = true })
-        vim.keymap.set("n", "<C-j>", "<Nop>", { buffer = bufnr, nowait = true })
         vim.keymap.set("n", "<C-k>", "<Nop>", { buffer = bufnr, nowait = true })
     end
 
@@ -3054,7 +3053,7 @@ end
 ---Bind the sidebar-focus key on a diff buffer that never goes through create()
 ---@param bufnr number
 function M.setup_nav_keymaps(bufnr)
-    vim.keymap.set("n", "<C-h>", focus_sidebar, { buffer = bufnr, nowait = true })
+    vim.keymap.set("n", "<C-j>", focus_sidebar, { buffer = bufnr, nowait = true })
     vim.keymap.set("n", "<C-b>", function()
         require("review.ui").toggle_file_tree()
     end, { buffer = bufnr, nowait = true })

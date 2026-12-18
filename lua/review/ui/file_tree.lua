@@ -50,6 +50,9 @@ local active_timers = {
 
 -- Footer state
 local footer_state = { unpushed_count = nil }
+
+---@type { name: string, gitlab_mode: boolean }|nil
+local branch_label = nil
 local SPINNER_FRAMES = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
 
 ---@class FileNode
@@ -698,14 +701,31 @@ end
 ---@param winid number
 ---@param file_count number
 local function update_winbar(winid, file_count, is_refreshing)
-    if not vim.api.nvim_win_is_valid(winid) then
+    if not winid or not vim.api.nvim_win_is_valid(winid) then
         return
     end
     local suffix = is_refreshing and " [refreshing...]" or ""
     local unpushed = footer_state.unpushed_count
     local unpushed_suffix = unpushed and unpushed > 0 and (" ↑" .. unpushed) or ""
-    local title = "  Files (" .. file_count .. ")" .. suffix .. unpushed_suffix .. " "
+    local title = { { "  Files (" .. file_count .. ")" .. suffix .. unpushed_suffix } }
+    if branch_label then
+        table.insert(title, { " · " .. branch_label.name })
+        if branch_label.gitlab_mode then
+            table.insert(title, { " [MR]", "ReviewGitlabMode" })
+        end
+    end
+    table.insert(title, { " " })
     pcall(vim.api.nvim_win_set_config, winid, { title = title, title_pos = "left" })
+end
+
+---Show the current branch (and GitLab MR mode) in the Files title
+---@param name string
+---@param gitlab_mode boolean
+function M.set_branch_label(name, gitlab_mode)
+    branch_label = { name = name, gitlab_mode = gitlab_mode }
+    if M.current then
+        update_winbar(M.current.winid, #(M.current.files or {}))
+    end
 end
 
 ---Render the file tree to buffer
@@ -1490,11 +1510,7 @@ local function setup_keymaps(bufnr, callbacks)
         end
     end
     panel_keymaps.setup(bufnr, {
-        tab_target = "get_branch_list",
-        h_target = nil,
-        l_target = "get_branch_list",
-        cj_target = "get_branch_list",
-        ck_target = nil,
+        panel = "file_tree",
         scroll_keys = { down = "J", up = "K" },
         keymap_group = "Navigation",
     }, close_review, active_timers, map, callbacks.on_escape)
@@ -1513,6 +1529,9 @@ local function setup_keymaps(bufnr, callbacks)
     -- Focus commit list
     map("B", function()
         local current_layout = require("review.ui.layout")
+        if not current_layout.history_visible then
+            current_layout.toggle_history()
+        end
         local commit_list_component = current_layout.get_commit_list()
         if
             commit_list_component
@@ -1699,6 +1718,7 @@ local function setup_keymaps(bufnr, callbacks)
     end, { desc = "Revert file changes", group = "Git" })
 
     map("?", show_help, { desc = "Show help", group = "General" })
+    map("g?", show_help, { desc = "Show help", group = "General" })
 
     vim.api.nvim_create_autocmd("BufEnter", {
         buffer = bufnr,
@@ -1950,6 +1970,7 @@ end
 function M.set_winid(winid)
     if M.current then
         M.current.winid = winid
+        update_winbar(winid, #(M.current.files or {}))
     end
 end
 
