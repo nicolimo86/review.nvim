@@ -9,12 +9,63 @@ local M = {}
 local ns = vim.api.nvim_create_namespace("review_file_comments")
 local augroup = vim.api.nvim_create_augroup("review_file_comments", { clear = true })
 
+-- ? stays unmapped: in a real file it is backward search
 local KEYMAPS = {
-    { mode = "n", lhs = "c" },
-    { mode = "x", lhs = "c" },
-    { mode = "n", lhs = "<leader>s" },
-    { mode = "n", lhs = "<leader>y" },
+    {
+        mode = "n",
+        lhs = "c",
+        desc = "Add comment",
+        group = "Comments",
+        rhs = function()
+            M.add()
+        end,
+    },
+    {
+        mode = "x",
+        lhs = "c",
+        help_lhs = "{Visual}c",
+        desc = "Add range comment",
+        group = "Comments",
+        rhs = function()
+            M.add_range()
+        end,
+    },
+    {
+        mode = "n",
+        lhs = "<leader>s",
+        desc = "Copy & send to tmux",
+        group = "General",
+        rhs = function()
+            require("review.ui.diff_view").send_comments()
+        end,
+    },
+    {
+        mode = "n",
+        lhs = "<leader>y",
+        desc = "Export comments to clipboard",
+        group = "General",
+        rhs = function()
+            require("review").export()
+        end,
+    },
+    {
+        mode = "n",
+        lhs = "g?",
+        desc = "Show help",
+        group = "General",
+        rhs = function()
+            M.show_help()
+        end,
+    },
 }
+
+function M.show_help()
+    local entries = {}
+    for _, keymap in ipairs(KEYMAPS) do
+        table.insert(entries, { lhs = keymap.help_lhs or keymap.lhs, desc = keymap.desc, group = keymap.group })
+    end
+    require("review.ui.help").show("Review: file comments", entries)
+end
 
 ---Buffers whose keymaps are currently set (only while focused in the diff window)
 ---@type table<number, boolean>
@@ -138,17 +189,13 @@ local function map(bufnr)
         return
     end
     mapped[bufnr] = true
-    local opts = function(desc)
-        return { buffer = bufnr, nowait = true, desc = desc }
+    for _, keymap in ipairs(KEYMAPS) do
+        vim.keymap.set(keymap.mode, keymap.lhs, keymap.rhs, {
+            buffer = bufnr,
+            nowait = true,
+            desc = "Review: " .. keymap.desc,
+        })
     end
-    vim.keymap.set("n", "c", M.add, opts("Review: add comment"))
-    vim.keymap.set("x", "c", M.add_range, opts("Review: add range comment"))
-    vim.keymap.set("n", "<leader>s", function()
-        require("review.ui.diff_view").send_comments()
-    end, opts("Review: copy & send comments to tmux"))
-    vim.keymap.set("n", "<leader>y", function()
-        require("review").export()
-    end, opts("Review: export comments to clipboard"))
 end
 
 ---Keep the keymaps on the focused buffer only while it is shown in the diff window
