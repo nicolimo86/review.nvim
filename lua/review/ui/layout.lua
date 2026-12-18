@@ -332,6 +332,11 @@ function M.create()
     -- The base window becomes the diff pane (a normal window, no compositor overhead).
     -- A padding split at the bottom reserves the rows the bar floats sit on top of.
     local diff_buf = create_panel_buffer("review-diff")
+    -- :edit reuses an empty unnamed current buffer, which would turn this one into the opened
+    -- file (dropping its keymaps, then force-deleting the file's buffer on close)
+    if not pcall(vim.api.nvim_buf_set_name, diff_buf, "Review: diff") then
+        pcall(vim.api.nvim_buf_set_name, diff_buf, "Review: diff " .. diff_buf)
+    end
     local base_win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(base_win, diff_buf)
     M.base_winid = base_win

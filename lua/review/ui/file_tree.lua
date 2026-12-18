@@ -1828,7 +1828,15 @@ function M.create(layout_component, callbacks)
         update_winbar(layout_component.winid, #files)
 
         -- Position cursor on first navigable node (root `/` in tree view, first file in list view)
-        if vim.api.nvim_win_is_valid(layout_component.winid) then
+        if vim.api.nvim_win_is_valid(layout_component.winid) and callbacks.skip_initial_select then
+            -- The diff window already shows a restored file: leave it there
+            for node_index, node in ipairs(nodes) do
+                if node.is_root or node.is_file then
+                    vim.api.nvim_win_set_cursor(layout_component.winid, { node_index, 0 })
+                    break
+                end
+            end
+        elseif vim.api.nvim_win_is_valid(layout_component.winid) then
             -- If an initial file was requested (e.g. restoring position after a
             -- jump-to-file) and it is still present, select it instead of the
             -- default first node. Works in both tree and list views.

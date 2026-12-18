@@ -107,9 +107,22 @@ function M.open(opts)
     -- asynchronously), so it cannot be relied on for the end-of-open focus.
     local restoring = reopen ~= nil and reopen.focus_diff ~= false
 
+    -- A real file that was open in the diff window goes back there, instead of the first diff
+    local restored_buffer = false
+    if reopen and reopen.buffer_file and l.diff_view and vim.api.nvim_win_is_valid(l.diff_view.winid) then
+        local path = git.get_root() .. "/" .. reopen.buffer_file
+        restored_buffer = pcall(vim.api.nvim_win_call, l.diff_view.winid, function()
+            vim.cmd.edit(vim.fn.fnameescape(path))
+        end)
+        if restored_buffer then
+            pcall(vim.api.nvim_win_set_cursor, l.diff_view.winid, reopen.cursor)
+        end
+    end
+
     -- Initialize file tree
     file_tree.create(l.file_tree, {
         initial_file = reopen and reopen.file or nil,
+        skip_initial_select = restored_buffer,
         on_file_select = function(path)
             -- When restoring a remembered position, set the source line so the
             -- diff render lands the cursor on the same line the user jumped from.
@@ -245,7 +258,8 @@ function M.open(opts)
     -- pending_restore_source_line). Otherwise focus the file tree as usual.
     local focused_diff = false
     if restoring then
-        local diff_component = state.state.diff_mode == "split" and layout.get_diff_view_new() or layout.get_diff_view()
+        local diff_component = (state.state.diff_mode == "split" and not restored_buffer) and layout.get_diff_view_new()
+            or layout.get_diff_view()
         if diff_component and vim.api.nvim_win_is_valid(diff_component.winid) then
             vim.api.nvim_set_current_win(diff_component.winid)
             focused_diff = true

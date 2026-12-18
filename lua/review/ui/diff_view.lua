@@ -3059,9 +3059,25 @@ function M.setup_nav_keymaps(bufnr)
     end, { buffer = bufnr, nowait = true })
 end
 
----Remember the reviewed file and cursor line so the next open returns to them.
----Call before destroy(). No-op when no file is shown.
+---Remember the reviewed file and cursor line so the next open returns to them, or the real
+---file buffer shown in the diff window. Call before destroy(). No-op when neither is shown.
 function M.remember_position()
+    -- A real file opened into the diff window (e.g. from a picker) is restored as that file
+    local diff_component = layout.get_diff_view()
+    if diff_component and vim.api.nvim_win_is_valid(diff_component.winid or -1) then
+        local shown_bufnr = vim.api.nvim_win_get_buf(diff_component.winid)
+        local shown_file = shown_bufnr ~= diff_component.bufnr
+            and require("review.ui.file_comments").file_for_buf(shown_bufnr)
+        if shown_file then
+            M.pending_reopen = {
+                buffer_file = shown_file,
+                cursor = vim.api.nvim_win_get_cursor(diff_component.winid),
+                focus_diff = vim.api.nvim_get_current_win() == diff_component.winid,
+            }
+            return
+        end
+    end
+
     local current = M.current
     if not current or not current.file then
         return

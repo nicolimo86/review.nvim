@@ -50,6 +50,15 @@ local KEYMAPS = {
     },
     {
         mode = "n",
+        lhs = "<C-b>",
+        desc = "Toggle file tree",
+        group = "View",
+        rhs = function()
+            require("review.ui").toggle_file_tree()
+        end,
+    },
+    {
+        mode = "n",
         lhs = "g?",
         desc = "Show help",
         group = "General",
