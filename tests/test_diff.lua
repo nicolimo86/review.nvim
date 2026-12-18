@@ -510,4 +510,57 @@ resolve_new_side["non-table render_lines falls back to line 1"] = function()
     expect.equality(diff.resolve_new_side_line(nil, 1), 1)
 end
 
+local find_display_row = new_set()
+T["find_display_row"] = find_display_row
+
+local ROWS = {
+    { type = "filepath", content = "a.lua" },
+    { type = "context", old_line = 9, new_line = 10, content = "ctx" },
+    { type = "delete", old_line = 10, content = "gone" },
+    { type = "add", new_line = 11, content = "new" },
+    { type = "context", old_line = 11, new_line = 12, content = "ctx" },
+}
+
+find_display_row["finds a new-side context line"] = function()
+    expect.equality(diff.find_display_row(ROWS, 10, "new"), 2)
+end
+
+find_display_row["finds a new-side added line"] = function()
+    expect.equality(diff.find_display_row(ROWS, 11, "new"), 4)
+end
+
+find_display_row["finds an old-side deleted line"] = function()
+    expect.equality(diff.find_display_row(ROWS, 10, "old"), 3)
+end
+
+find_display_row["does not match a line number from the other side"] = function()
+    expect.equality(diff.find_display_row(ROWS, 9, "new"), nil)
+end
+
+find_display_row["nil side searches the new side"] = function()
+    expect.equality(diff.find_display_row(ROWS, 12, nil), 5)
+end
+
+find_display_row["returns nil for a line outside the rendering"] = function()
+    expect.equality(diff.find_display_row(ROWS, 42, "new"), nil)
+end
+
+find_display_row["prefers source_line when present"] = function()
+    local rows = {
+        { type = "add", source_line = 7, new_line = 99, content = "x" },
+    }
+    expect.equality(diff.find_display_row(rows, 7, "new"), 1)
+    expect.equality(diff.find_display_row(rows, 99, "new"), nil)
+end
+
+find_display_row["works on parsed diff render lines"] = function()
+    local lines = diff.get_render_lines(diff.parse(helpers.SIMPLE_DIFF))
+    for index, line in ipairs(lines) do
+        if line.type == "add" then
+            expect.equality(diff.find_display_row(lines, line.new_line, "new"), index)
+            break
+        end
+    end
+end
+
 return T

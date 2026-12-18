@@ -188,4 +188,103 @@ T["single-line comment still shows single line in header"] = function()
     expect.equality(result:find("test.lua:42%-") == nil, true)
 end
 
+-- Comments made on a working-tree file buffer (origin = "file")
+local git = require("review.core.git")
+local original_get_root = git.get_root
+local fixture_root
+
+local function add_file_comment(file, line, text, line_end)
+    local comment = state.add_comment(file, line, "fix", text, line, "new", line_end, line_end and "new")
+    comment.origin = "file"
+    return comment
+end
+
+local function fence_lines(result)
+    local body = result:match("```%w*\n(.-)\n```")
+    return body and vim.split(body, "\n") or {}
+end
+
+T["file comments"] = new_set({
+    hooks = {
+        pre_case = function()
+            fixture_root = vim.fn.tempname()
+            vim.fn.mkdir(fixture_root, "p")
+            local content = {}
+            for index = 1, 30 do
+                content[index] = "line " .. index
+            end
+            vim.fn.writefile(content, fixture_root .. "/notes.txt")
+            git.get_root = function()
+                return fixture_root
+            end
+        end,
+        post_case = function()
+            git.get_root = original_get_root
+            vim.fn.delete(fixture_root, "rf")
+        end,
+    },
+})
+
+T["file comments"]["unchanged file uses source context"] = function()
+    add_file_comment("notes.txt", 10, "Rename this")
+    local result = markdown.generate()
+    expect.equality(result:find("### [FIX] notes.txt:10", 1, true) ~= nil, true)
+    expect.equality(result:find("*(no changes)*", 1, true) ~= nil, true)
+    expect.equality(
+        fence_lines(result),
+        { " line 7", " line 8", " line 9", " line 10", " line 11", " line 12", " line 13" }
+    )
+end
+
+T["file comments"]["range on unchanged file covers the whole range"] = function()
+    add_file_comment("notes.txt", 10, "Rework", 14)
+    local result = markdown.generate()
+    expect.equality(result:find("### [FIX] notes.txt:10-14", 1, true) ~= nil, true)
+    local lines = fence_lines(result)
+    expect.equality(lines[1], " line 7")
+    expect.equality(lines[#lines], " line 17")
+end
+
+T["file comments"]["line inside the diff uses diff context found by source line"] = function()
+    -- Row 2 holds a deleted line; the new-side line 2 is rendered at row 12
+    local render_lines = { { type = "filepath", content = "notes.txt" } }
+    for index = 1, 10 do
+        table.insert(render_lines, { type = "delete", old_line = index, content = "old " .. index })
+    end
+    table.insert(render_lines, { type = "add", new_line = 1, content = "line 1" })
+    table.insert(render_lines, { type = "add", new_line = 2, content = "line 2" })
+    state.get_file_state("notes.txt").render_lines = render_lines
+
+    add_file_comment("notes.txt", 2, "Check")
+    local result = markdown.generate()
+    expect.equality(result:find("*(no changes)*", 1, true), nil)
+    expect.equality(result:find("+line 2", 1, true) ~= nil, true)
+    expect.equality(result:find("-old 1\n", 1, true), nil)
+end
+
+T["file comments"]["line outside the diff of a changed file falls back to source context"] = function()
+    -- Enough rows that comment.line (20) is a valid row, but no row shows new-side line 20
+    local render_lines = { { type = "filepath", content = "notes.txt" } }
+    for index = 1, 25 do
+        table.insert(
+            render_lines,
+            { type = "context", old_line = 100 + index, new_line = 100 + index, content = "far" }
+        )
+    end
+    state.get_file_state("notes.txt").render_lines = render_lines
+
+    add_file_comment("notes.txt", 20, "Unrelated")
+    local result = markdown.generate()
+    expect.equality(result:find("*(no changes)*", 1, true) ~= nil, true)
+    expect.equality(fence_lines(result)[4], " line 20")
+end
+
+T["file comments"]["generate_single uses source context"] = function()
+    local comment = add_file_comment("notes.txt", 5, "Single")
+    local result = markdown.generate_single(comment)
+    expect.equality(result:find("## [FIX] notes.txt:5", 1, true) ~= nil, true)
+    expect.equality(result:find("*(no changes)*", 1, true) ~= nil, true)
+    expect.equality(fence_lines(result)[4], " line 5")
+end
+
 return T

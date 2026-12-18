@@ -140,4 +140,27 @@ T["find_file_node_index"]["returns nil for an empty node list"] = function()
     expect.equality(paths.find_file_node_index({}, "src/a.lua"), nil)
 end
 
+T["relative_to_root"] = new_set()
+
+T["relative_to_root"]["strips the root prefix"] = function()
+    expect.equality(paths.relative_to_root("/repo", "/repo/src/a.lua"), "src/a.lua")
+end
+
+T["relative_to_root"]["accepts a root with a trailing slash"] = function()
+    expect.equality(paths.relative_to_root("/repo/", "/repo/README.md"), "README.md")
+end
+
+T["relative_to_root"]["returns nil outside the root"] = function()
+    expect.equality(paths.relative_to_root("/repo", "/other/a.lua"), nil)
+end
+
+T["relative_to_root"]["returns nil for a sibling sharing the root as a prefix"] = function()
+    expect.equality(paths.relative_to_root("/repo", "/repo-other/a.lua"), nil)
+end
+
+T["relative_to_root"]["returns nil for the root itself"] = function()
+    expect.equality(paths.relative_to_root("/repo", "/repo"), nil)
+    expect.equality(paths.relative_to_root("/repo", "/repo/"), nil)
+end
+
 return T
