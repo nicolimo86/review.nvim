@@ -104,6 +104,8 @@ lua require("review").setup({})
 
 **Branch** is a read-only line showing the current branch. **Files**, **Branches**, **Commits** and **Comments** are focusable. `<Tab>` cycles Files → Branches → Commits → Comments → Files; `h`/`l` walk the same chain; `<C-l>` jumps from any sidebar panel to the diff, `<C-h>` from the diff back to Files.
 
+When no diff is selected on open (tree view starts on the root node, or there are no changes), the diff pane shows a welcome screen: whether there is anything to review, a short list of the main keys grouped by the panel they work in, and a reminder of how GitLab MR mode works. `?` / `g?` in any panel lists everything.
+
 ## 🤖 Commands
 
 | Command | Description |
@@ -195,7 +197,7 @@ All keymaps are buffer-local to the review UI. Press `?` in the Files, Branches,
 | `d` | Open the real file at the line under the cursor, closing the review. Reopening the review returns to the same file and line |
 | `X` | Clear all comments (confirms first) |
 | `]c` / `[c` | Next / previous hunk |
-| `]f` / `[f` | Next / previous file |
+| `]f` / `[f` | Next / previous file, wrapping at the ends. With no file open yet (welcome screen), the first / last file |
 | `v` | Toggle unified / side-by-side diff |
 | `{` / `}` | Shrink / expand diff context lines |
 | `<C-n>` | Hide / show the sidebar |

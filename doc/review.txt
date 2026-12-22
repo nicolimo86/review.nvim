@@ -142,6 +142,12 @@ The diff pane renders unified by default and can be flipped to side-by-side
 with `v`, or by setting `ui.diff_view_mode` to "split". The experimental
 "inline" mode decorates the working-tree file instead of rendering hunks.
 
+When no diff is selected on open (tree view starts on the root node, or
+there are no changes), the diff pane shows a welcome screen. It says whether
+there is anything to review, lists the main keys grouped by the panel they
+work in, and recaps how GitLab MR mode works. `?` or `g?` in any panel lists
+everything.
+
 ==============================================================================
 5. COMMANDS                                                  *review-commands*
 
@@ -257,7 +263,8 @@ the base; the plugin reports this rather than acting.
                   the review. Reopening the review returns to the same file
                   and line.
     ]c / [c       Next / previous hunk, wrapping at the ends.
-    ]f / [f       Next / previous changed file, wrapping at the ends.
+    ]f / [f       Next / previous changed file, wrapping at the ends. With
+                  no file open yet (welcome screen), the first / last file.
     v             Toggle unified and side-by-side diff.
     { / }         Shrink / expand the number of diff context lines.
     <C-n>         Hide or restore the sidebar.

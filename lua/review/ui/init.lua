@@ -132,6 +132,9 @@ function M.open(opts)
             end
             M.show_diff(path)
         end,
+        on_no_initial_file = function()
+            M.show_welcome()
+        end,
         on_close = function()
             M.close()
         end,
@@ -309,44 +312,33 @@ function M.show_welcome()
     vim.api.nvim_set_option_value("readonly", false, { buf = bufnr })
     vim.api.nvim_set_option_value("modifiable", true, { buf = bufnr })
 
-    local welcome = {
-        "",
-        "  Review Mode",
-        "",
-        "  Select a file from the left panel to view changes.",
-        "",
-        "  Keybindings:",
-    }
-
-    local group_highlight_lines = {}
-    local keymaps = file_tree.get_registered_keymaps()
-    if keymaps and #keymaps > 0 then
-        local help = require("review.ui.help")
-        local keymap_lines, group_line_indices = help.format_lines(keymaps, "    ")
-        local welcome_offset = #welcome
-
-        for _, line in ipairs(keymap_lines) do
-            table.insert(welcome, line)
-        end
-
-        for _, index in ipairs(group_line_indices) do
-            table.insert(group_highlight_lines, welcome_offset + index)
+    -- Tell a clean comparison apart from "nothing selected yet"
+    local has_files = false
+    local file_tree_component = file_tree.get()
+    for _, node in ipairs(file_tree_component and file_tree_component.nodes or {}) do
+        if node.is_file then
+            has_files = true
+            break
         end
     end
+    local message
+    if has_files then
+        message = "Select a file in the Files panel to view its diff."
+    elseif state.is_history_mode() then
+        message = "No changes in this range."
+    else
+        message = "No changes: the working tree matches HEAD."
+    end
 
-    table.insert(welcome, "")
+    local lines, highlights = require("review.ui.help").welcome_lines(message)
 
-    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, welcome)
+    vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, lines)
     diff_view.setup_nav_keymaps(bufnr)
     vim.api.nvim_set_option_value("modifiable", false, { buf = bufnr })
     vim.api.nvim_set_option_value("readonly", true, { buf = bufnr })
 
-    -- Apply title highlight
-    vim.api.nvim_buf_add_highlight(bufnr, -1, "ReviewTitle", 1, 0, -1)
-
-    -- Apply group header highlights
-    for _, line_index in ipairs(group_highlight_lines) do
-        vim.api.nvim_buf_add_highlight(bufnr, -1, "ReviewHelpGroup", line_index - 1, 0, -1)
+    for _, hl in ipairs(highlights) do
+        vim.api.nvim_buf_add_highlight(bufnr, -1, hl.group, hl.row, hl.col_start, hl.col_end)
     end
 end
 

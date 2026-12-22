@@ -904,12 +904,6 @@ end
 ---@type {lhs: string, desc: string, group: string}[]
 local registered_keymaps = {}
 
----Get the registered keymaps for external use (e.g., welcome screen)
----@return {lhs: string, desc: string, group: string}[]
-function M.get_registered_keymaps()
-    return registered_keymaps
-end
-
 ---Show help popup
 local function show_help()
     local help = require("review.ui.help")
@@ -1851,12 +1845,14 @@ function M.create(layout_component, callbacks)
             end
 
             local cursor_set = false
+            local file_selected = false
             for node_index, node in ipairs(nodes) do
                 if node.is_root or node.is_file then
                     vim.api.nvim_win_set_cursor(layout_component.winid, { node_index, 0 })
                     cursor_set = true
                     if node.is_file and callbacks.on_file_select then
                         callbacks.on_file_select(node.path)
+                        file_selected = true
                     end
                     break
                 end
@@ -1867,10 +1863,15 @@ function M.create(layout_component, callbacks)
                         vim.api.nvim_win_set_cursor(layout_component.winid, { node_index, 0 })
                         if callbacks.on_file_select then
                             callbacks.on_file_select(node.path)
+                            file_selected = true
                         end
                         break
                     end
                 end
+            end
+            -- Tree view lands on the root node, and a clean tree has no file: the diff pane stays empty
+            if not file_selected and callbacks.on_no_initial_file then
+                callbacks.on_no_initial_file()
             end
         end
 

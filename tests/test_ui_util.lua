@@ -82,4 +82,27 @@ T["rename_buffer"]["returns false for an invalid buffer"] = function()
     expect.equality(ui_util.rename_buffer(99999, "Review: a"), false)
 end
 
+T["step_file_index"] = new_set()
+
+T["step_file_index"]["moves to the neighbouring file"] = function()
+    expect.equality(ui_util.step_file_index(2, 3, 1), 3)
+    expect.equality(ui_util.step_file_index(2, 3, -1), 1)
+end
+
+T["step_file_index"]["wraps at both ends"] = function()
+    expect.equality(ui_util.step_file_index(3, 3, 1), 1)
+    expect.equality(ui_util.step_file_index(1, 3, -1), 3)
+    expect.equality(ui_util.step_file_index(1, 1, 1), 1)
+end
+
+T["step_file_index"]["starts at the first or last file when none is current"] = function()
+    expect.equality(ui_util.step_file_index(nil, 3, 1), 1)
+    expect.equality(ui_util.step_file_index(nil, 3, -1), 3)
+end
+
+T["step_file_index"]["returns nil when there are no files"] = function()
+    expect.equality(ui_util.step_file_index(nil, 0, 1), nil)
+    expect.equality(ui_util.step_file_index(nil, 0, -1), nil)
+end
+
 return T

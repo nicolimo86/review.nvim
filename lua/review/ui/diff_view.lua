@@ -1389,35 +1389,24 @@ local function get_current_file_index()
 end
 
 ---Navigate to next file
-local function goto_next_file()
+---With no file shown yet (welcome screen), the next file is the first one and the previous is the last
+---@param step number 1 for next, -1 for previous
+local function goto_file(step)
     local current_idx, files = get_current_file_index()
-    if not current_idx then
+    local target_idx = ui_util.step_file_index(current_idx, #files, step)
+    if not target_idx then
         return
     end
+    require("review.ui").show_diff(files[target_idx])
+end
 
-    local next_idx = current_idx + 1
-    if next_idx > #files then
-        next_idx = 1
-    end
-
-    local ui = require("review.ui")
-    ui.show_diff(files[next_idx])
+local function goto_next_file()
+    goto_file(1)
 end
 
 ---Navigate to previous file
 local function goto_prev_file()
-    local current_idx, files = get_current_file_index()
-    if not current_idx then
-        return
-    end
-
-    local prev_idx = current_idx - 1
-    if prev_idx < 1 then
-        prev_idx = #files
-    end
-
-    local ui = require("review.ui")
-    ui.show_diff(files[prev_idx])
+    goto_file(-1)
 end
 
 ---Open the floating comment input below the cursor (Tab cycles type, <C-t> picks a template)
@@ -3054,6 +3043,9 @@ end
 ---@param bufnr number
 function M.setup_nav_keymaps(bufnr)
     vim.keymap.set("n", "<C-j>", focus_sidebar, { buffer = bufnr, nowait = true })
+    -- Bound here too, or they fall through to Neovim's default ("same as gf") on the welcome screen
+    vim.keymap.set("n", "]f", goto_next_file, { buffer = bufnr, nowait = true, desc = "Open first file" })
+    vim.keymap.set("n", "[f", goto_prev_file, { buffer = bufnr, nowait = true, desc = "Open last file" })
     vim.keymap.set("n", "<C-b>", function()
         require("review.ui").toggle_file_tree()
     end, { buffer = bufnr, nowait = true })

@@ -407,4 +407,20 @@ function M.rename_buffer(bufnr, name)
     return true
 end
 
+---Index of the file `step` (+1 or -1) away from `current`, wrapping at both ends.
+---With no current file, +1 lands on the first file and -1 on the last.
+---@param current number|nil Index of the current file, nil when none is shown
+---@param count number Number of files
+---@param step number 1 for next, -1 for previous
+---@return number|nil index nil when there are no files
+function M.step_file_index(current, count, step)
+    if count == 0 then
+        return nil
+    end
+    if not current then
+        return step > 0 and 1 or count
+    end
+    return (current - 1 + step) % count + 1
+end
+
 return M
