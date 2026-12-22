@@ -59,6 +59,15 @@ local KEYMAPS = {
     },
     {
         mode = "n",
+        lhs = "<leader>rf",
+        desc = "Pick a changed file",
+        group = "Navigation",
+        rhs = function()
+            require("review.ui.file_picker").open()
+        end,
+    },
+    {
+        mode = "n",
         lhs = "g?",
         desc = "Show help",
         group = "General",

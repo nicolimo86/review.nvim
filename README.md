@@ -155,6 +155,8 @@ qc.copy()           -- copy to clipboard, then clear all quick comments
 
 All keymaps are buffer-local to the review UI. Press `?` in the Files, Branches, Commits or Comments panel, or in the diff pane, for the in-plugin help overlay listing that panel's keymaps.
 
+`<leader>rf` works in every panel, in the diff pane, on the welcome screen and in any other file opened into the diff window (so you can get back to the changed files from it): it opens a picker over the changed files of the current comparison (status letter, path and comment count) and shows the chosen file's diff. It goes through `vim.ui.select`, so a picker registered for it (fzf-lua's `register_ui_select()`, telescope-ui-select, snacks, dressing) gives you fuzzy filtering.
+
 ### Files panel
 
 | Key | Action |

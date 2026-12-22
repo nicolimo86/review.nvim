@@ -212,6 +212,13 @@ Every mapping below is buffer-local to the review UI; none of them touch your
 normal buffers. Press `?` in the Files, Branches, Commits or Comments panel,
 or in the diff pane, for a help overlay listing that panel's mappings.
 
+<leader>rf works in every panel, in the diff pane, on the welcome screen and
+in any other file opened into the diff window, so you can get back to the
+changed files from it. It opens a picker over the changed files of the current comparison (status
+letter, path and comment count) and shows the chosen file's diff. It uses
+|vim.ui.select()|, so a picker registered for it (e.g. fzf-lua's
+`register_ui_select()`) adds fuzzy filtering.
+
 ------------------------------------------------------------------------------
 7.1 Files panel                                        *review-mappings-files*
 

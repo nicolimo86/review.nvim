@@ -103,6 +103,12 @@ M.welcome_sections = {
         },
     },
     {
+        title = "Everywhere in the review",
+        entries = {
+            { lhs = "<leader>rf", desc = "Pick a changed file" },
+        },
+    },
+    {
         title = "Files panel",
         entries = {
             { lhs = "j/k", desc = "Next/previous file" },
