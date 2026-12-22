@@ -422,7 +422,7 @@ need the keys you want to change. The complete defaults: >lua
             passthrough = true,
         },
         tmux = {
-            target = "!",
+            target = ":!",
             auto_enter = false,
         },
         quick_comments = {
@@ -497,12 +497,14 @@ navigation.passthrough ~
     at the UI edges so focus stays inside the review.
 
 tmux.target ~
-    Where the export is pasted. The default "!" is tmux's last active pane,
-    normally the pane you switched away from to reach Neovim, which is
-    usually the one running your agent. Any other target accepted by
-    `tmux paste-buffer -t` works, for example a named window "CLAUDE",
-    "CLAUDE.0" or a fully qualified "session:window.pane". |:Review| send
-    takes a target for a single call.
+    Where the export is pasted. The default ":!" is tmux's last active
+    window, and the paste goes to that window's active pane: normally the
+    window you switched away from to reach Neovim, which is usually the one
+    running your agent. If the agent runs in another pane of the same window
+    as Neovim, use "!" instead, the last active pane. Any other target
+    accepted by `tmux paste-buffer -t` works, for example a named window
+    "CLAUDE", "CLAUDE.0" or a fully qualified "session:window.pane".
+    |:Review| send takes a target for a single call.
 
 tmux.auto_enter ~
     Send Enter after pasting. Off by default so you can read the prompt
@@ -629,9 +631,10 @@ The toggle mapping does nothing ~
     session; it cannot paste into a tmux server it is not attached to.
 
 Sending succeeds but nothing appears in the agent ~
-    The paste went somewhere else. With the default `tmux.target` of "!" it
-    lands in the last active pane, which is not your agent if you moved
-    through another pane on the way to Neovim. Set a fixed target instead.
+    The paste went somewhere else. With the default `tmux.target` of ":!" it
+    lands in the last active window, which is not your agent if you moved
+    through another window on the way to Neovim, or if the agent shares
+    Neovim's window (use "!" for that). Set a fixed target instead.
     List the real ones with >
 
         tmux list-panes -a -F '#{session_name}:#{window_index}.#{pane_index}'

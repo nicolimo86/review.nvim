@@ -325,7 +325,7 @@ require("review").setup({
         passthrough = true,
     },
     tmux = {
-        target = "!",
+        target = ":!",
         auto_enter = false,
     },
     quick_comments = {
@@ -376,7 +376,7 @@ The `nil` entries are unset by default. No global keymaps are created unless you
 - `ui.file_tree_width`: sidebar width as a **percentage** of total columns, not a column count.
 - `ui.diff_view_mode`: `"unified"`, `"split"` (side-by-side) or `"inline"` on open. `v` toggles unified/split at runtime and leaves inline for unified. `"inline"` (experimental) shows the working-tree file itself, with added lines highlighted and deleted lines drawn as virtual lines above the row they were removed from. It applies to working-tree reviews only; commit and branch ranges, deleted files and binary files fall back to unified. Comments attach to the new side only: deleted lines cannot be commented on yet.
 - `navigation.passthrough`: when `true` (default), boundary `<C-h>`/`<C-j>`/`<C-k>`/`<C-l>` keys are not captured by the review UI, letting your global keymaps handle them. This enables seamless navigation with plugins like vim-tmux-navigator or smart-splits. When `false`, those keys are swallowed at the UI edges to keep focus inside the review.
-- `tmux.target`: tmux target that `:Review send` pastes into. The default `"!"` is tmux's last active pane, which is normally the pane you came from, usually the one running your agent. Any target `tmux paste-buffer -t` accepts works instead, e.g. a named window `"CLAUDE"`, `"CLAUDE.0"` or a fully qualified `"session:window.pane"`.
+- `tmux.target`: tmux target that `:Review send` pastes into. The default `":!"` is tmux's last active window (the paste goes to its active pane), which is normally the window you came from, usually the one running your agent. If the agent runs in another pane of Neovim's window, use `"!"`, the last active pane. Any target `tmux paste-buffer -t` accepts works instead, e.g. a named window `"CLAUDE"`, `"CLAUDE.0"` or a fully qualified `"session:window.pane"`.
 - `tmux.auto_enter`: send `Enter` after pasting. Off by default so you can read the prompt before submitting it.
 - `quick_comments.keymaps.add` / `.toggle_panel`: global keys for `:Review qc` and `:Review qp`.
 - `quick_comments.signs.enabled`: gutter signs for quick comments.
@@ -420,7 +420,7 @@ The generated markdown looks like:
 Handle a non-2xx response here.
 ````
 
-For the tmux path, `tmux.target` names where the markdown is pasted. The default `"!"` is tmux's last active pane, so the export lands in whatever pane you were in before Neovim, usually the one running your agent. If your agent lives somewhere fixed, set a name instead (`target = "CLAUDE"`, or a fully qualified `"session:window.pane"`), or pass one per call with `:Review send other-pane`. "Copy & Send" fails quietly outside tmux, you still get the clipboard copy.
+For the tmux path, `tmux.target` names where the markdown is pasted. The default `":!"` is tmux's last active window, so the export lands in the active pane of whatever window you were in before Neovim, usually the one running your agent. If the agent shares Neovim's window, use `"!"` (last active pane) instead. If your agent lives somewhere fixed, set a name instead (`target = "CLAUDE"`, or a fully qualified `"session:window.pane"`), or pass one per call with `:Review send other-pane`. "Copy & Send" fails quietly outside tmux, you still get the clipboard copy.
 
 ## 📄 License
 

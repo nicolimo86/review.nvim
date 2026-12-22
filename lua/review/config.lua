@@ -27,7 +27,7 @@
 ---@field passthrough boolean When true, boundary C-h/j/k/l keys are not captured, letting global keymaps (e.g. vim-tmux-navigator) handle them
 
 ---@class ReviewTmuxConfig
----@field target string Target window/pane (e.g., "!" for last active pane, or a window name)
+---@field target string Target window/pane (e.g., ":!" for the last active window, "!" for the last active pane in this window, or a window name)
 ---@field auto_enter boolean Whether to send Enter key after pasting
 
 ---@class ReviewQuickCommentsConfig
@@ -82,7 +82,7 @@ M.defaults = {
         passthrough = true,
     },
     tmux = {
-        target = "!",
+        target = ":!",
         auto_enter = false,
     },
     quick_comments = {
