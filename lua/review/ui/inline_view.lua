@@ -101,9 +101,13 @@ end
 ---@param parsed ParsedDiff
 ---@param contents string[]
 ---@param ns number Namespace for the decorations
+---@param label_line? fun(index: number, total: number): table Hunk label virtual line. Virtual lines
+---on one row have no reliable order, so a deletion block drawn above a change row carries that label
+---itself, as its first line, to keep the label above the deleted lines
 ---@return DiffLine[] render_lines
 ---@return InlineLayout layout
-function M.render(bufnr, winid, file, parsed, contents, ns)
+---@return table<number, boolean> labelled_rows Change rows whose label a deletion block carries
+function M.render(bufnr, winid, file, parsed, contents, ns, label_line)
     if #contents == 0 then
         contents = { "" }
     end
@@ -148,15 +152,27 @@ function M.render(bufnr, winid, file, parsed, contents, ns)
     local width = valid_win and vim.api.nvim_win_get_width(winid) or 80
     local gutter = valid_win and vim.fn.getwininfo(winid)[1].textoff or 0
 
+    local change_index = {}
+    for index, row in ipairs(layout.change_rows) do
+        change_index[row] = index
+    end
+
+    local labelled_rows = {}
     for _, deletion in ipairs(layout.deletions) do
+        local virt_lines = deletion_virt_lines(deletion, width, gutter)
+        local index = change_index[deletion.row]
+        if label_line and deletion.above and index then
+            table.insert(virt_lines, 1, label_line(index, #layout.change_rows))
+            labelled_rows[deletion.row] = true
+        end
         vim.api.nvim_buf_set_extmark(bufnr, ns, deletion.row - 1, 0, {
-            virt_lines = deletion_virt_lines(deletion, width, gutter),
+            virt_lines = virt_lines,
             virt_lines_above = deletion.above,
             virt_lines_leftcol = true,
         })
     end
 
-    return inline.build_render_lines(layout, contents), layout
+    return inline.build_render_lines(layout, contents), layout, labelled_rows
 end
 
 return M

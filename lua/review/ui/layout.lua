@@ -216,6 +216,12 @@ local function apply_diff_win_options(winid)
     vim.api.nvim_set_option_value("scrollbind", false, { win = winid })
     vim.api.nvim_set_option_value("cursorbind", false, { win = winid })
     vim.api.nvim_set_option_value("winhighlight", INACTIVE_WINHIGHLIGHT .. ",WinSeparator:Normal", { win = winid })
+    -- File, hunk count and view; falls back to the default layout for buffers that are not a review diff
+    vim.api.nvim_set_option_value(
+        "statusline",
+        "%!v:lua.require'review.ui.diff_view'.statusline()",
+        { win = winid, scope = "local" }
+    )
 end
 
 ---Create a scratch buffer with the given filetype

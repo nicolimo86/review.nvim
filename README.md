@@ -168,7 +168,8 @@ All keymaps are buffer-local to the review UI. Press `?` in the Files, Branches,
 | `L` | Show the full path in a popup |
 | `R` | Refresh the file list |
 | `` ` `` | Toggle tree / flat list view |
-| `v` | Toggle unified / side-by-side diff |
+| `v` | Toggle hunks only / whole file: unified ↔ inline in one pane, or the two side-by-side variants. In one pane it stays on unified while a commit or branch is selected (inline needs a working-tree comparison) |
+| `s` | Toggle side-by-side, keeping the hunks / whole file choice |
 | `{` / `}` | Shrink / expand diff context lines |
 | `c` | Commit staged changes (subject + description popup) |
 | `A` | Amend staged changes into the last commit. With nothing staged, offers to stage everything first |
@@ -189,6 +190,8 @@ All keymaps are buffer-local to the review UI. Press `?` in the Files, Branches,
 
 ### Diff pane
 
+Selecting a file opens its diff on the first change. The diff window's statusline shows the file, the number of hunks and the current view, e.g. `Review: a.txt · 5 hunks · inline` (it needs a per-window statusline, so it does not show with `laststatus=3`).
+
 | Key | Action |
 | --- | --- |
 | `c` | Add a comment on the current line |
@@ -198,9 +201,10 @@ All keymaps are buffer-local to the review UI. Press `?` in the Files, Branches,
 | `ce` | Edit the comment on the current line |
 | `d` | Open the real file at the line under the cursor, closing the review. Reopening the review returns to the same file and line |
 | `X` | Clear all comments (confirms first) |
-| `]c` / `[c` | Next / previous hunk |
+| `]c` / `[c` | Next / previous hunk. Each hunk (a run of added/deleted lines) is labelled by a `── hunk N/M` line above it |
 | `]f` / `[f` | Next / previous file, wrapping at the ends. With no file open yet (welcome screen), the first / last file |
-| `v` | Toggle unified / side-by-side diff |
+| `v` | Toggle hunks only / whole file: unified ↔ inline in one pane, or the two side-by-side variants. In one pane it stays on unified while a commit or branch is selected (inline needs a working-tree comparison) |
+| `s` | Toggle side-by-side, keeping the hunks / whole file choice |
 | `{` / `}` | Shrink / expand diff context lines |
 | `<C-n>` | Hide / show the sidebar |
 | `<C-h>` | Focus the Files panel (in side-by-side, from the right pane focuses the left pane) |
@@ -374,7 +378,7 @@ The `nil` entries are unset by default. No global keymaps are created unless you
 - `keymaps.toggle`: global normal-mode key that toggles the review UI.
 - `diff.base`: git revision the diff compares against. `"HEAD"` means "everything in the worktree".
 - `ui.file_tree_width`: sidebar width as a **percentage** of total columns, not a column count.
-- `ui.diff_view_mode`: `"unified"`, `"split"` (side-by-side) or `"inline"` on open. `v` toggles unified/split at runtime and leaves inline for unified. `"inline"` (experimental) shows the working-tree file itself, with added lines highlighted and deleted lines drawn as virtual lines above the row they were removed from. It applies to working-tree reviews only; commit and branch ranges, deleted files and binary files fall back to unified. Comments attach to the new side only: deleted lines cannot be commented on yet.
+- `ui.diff_view_mode`: `"unified"`, `"split"` (side-by-side) or `"inline"` on open. `v` toggles hunks only / whole file and `s` toggles side-by-side at runtime; a whole-file side-by-side has no config value, it is only reached with `v` in split or `s` from inline. `"inline"` (experimental) shows the working-tree file itself, with added lines highlighted and deleted lines drawn as virtual lines above the row they were removed from. It applies to working-tree reviews only; commit and branch ranges, deleted files and binary files fall back to unified. Comments attach to the new side only: deleted lines cannot be commented on yet.
 - `navigation.passthrough`: when `true` (default), boundary `<C-h>`/`<C-j>`/`<C-k>`/`<C-l>` keys are not captured by the review UI, letting your global keymaps handle them. This enables seamless navigation with plugins like vim-tmux-navigator or smart-splits. When `false`, those keys are swallowed at the UI edges to keep focus inside the review.
 - `tmux.target`: tmux target that `:Review send` pastes into. The default `":!"` is tmux's last active window (the paste goes to its active pane), which is normally the window you came from, usually the one running your agent. If the agent runs in another pane of Neovim's window, use `"!"`, the last active pane. Any target `tmux paste-buffer -t` accepts works instead, e.g. a named window `"CLAUDE"`, `"CLAUDE.0"` or a fully qualified `"session:window.pane"`.
 - `tmux.auto_enter`: send `Enter` after pasting. Off by default so you can read the prompt before submitting it.

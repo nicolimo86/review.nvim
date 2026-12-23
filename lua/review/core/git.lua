@@ -412,6 +412,7 @@ end
 ---@class GetDiffOpts
 ---@field file_status "untracked"|"staged_only"|"unstaged"|nil Pre-resolved file status to skip subprocess calls
 ---@field rename_from string|nil Pre-resolved source path when the file is a rename
+---@field context number|nil Context lines (`-U`), overriding `state.diff_context`
 
 ---Get diff for a specific file
 ---@param file string File path relative to git root
@@ -431,8 +432,9 @@ function M.get_diff(file, base, base_end, opts)
         return { success = false, output = "", error = "Not in a git repository" }
     end
 
+    local context_flag = "-U" .. (opts and opts.context or require("review.state").state.diff_context or 3)
+
     if base_end then
-        local context_flag = "-U" .. (require("review.state").state.diff_context or 3)
         local cmd = {
             "git",
             "-c",
@@ -488,7 +490,6 @@ function M.get_diff(file, base, base_end, opts)
         end
     end
 
-    local context_flag = "-U" .. (require("review.state").state.diff_context or 3)
     local cmd
     if is_staged_only then
         cmd = {

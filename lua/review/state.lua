@@ -21,6 +21,7 @@
 ---@field files table<string, ReviewFileState>
 ---@field current_file string|nil Currently selected file
 ---@field diff_mode "unified"|"split"|"inline"
+---@field split_whole_file boolean In split: show the whole file (true) or only the hunks (false)
 ---@field base string Git base for comparison
 ---@field base_end string|nil End of commit range (for history mode: base..base_end)
 ---@field comment_id_counter number
@@ -33,6 +34,7 @@ local DEFAULT_STATE = {
     files = {},
     current_file = nil,
     diff_mode = "unified",
+    split_whole_file = false,
     base = "HEAD",
     base_end = nil,
     comment_id_counter = 0,
@@ -52,6 +54,47 @@ function M.clear_comments()
     for _, file_state in pairs(M.state.files) do
         file_state.comments = {}
     end
+end
+
+-- The diff view has two independent switches: `v` picks hunks only or the whole file, `s` picks one
+-- pane or two. One pane: unified (hunks) / inline (whole file). Two panes: split, with
+-- `split_whole_file` choosing hunks or the whole file.
+
+---`v`: switch between showing only the hunks and the whole file, keeping the number of panes
+---@param inline_available boolean Whether inline can render (it needs a working-tree comparison)
+---@return boolean changed false when the whole file was wanted in one pane but inline cannot apply
+function M.toggle_whole_file(inline_available)
+    if M.state.diff_mode == "split" then
+        M.state.split_whole_file = not M.state.split_whole_file
+    elseif M.state.diff_mode == "inline" then
+        M.state.diff_mode = "unified"
+    elseif inline_available then
+        M.state.diff_mode = "inline"
+    else
+        return false
+    end
+    return true
+end
+
+---`s`: switch between one pane and two, keeping the hunks/whole-file choice
+---@param inline_available boolean Whether inline can render; leaving a whole-file split falls back to unified
+function M.toggle_split(inline_available)
+    if M.state.diff_mode == "split" then
+        M.state.diff_mode = (M.state.split_whole_file and inline_available) and "inline" or "unified"
+    else
+        M.state.split_whole_file = M.state.diff_mode == "inline"
+        M.state.diff_mode = "split"
+    end
+end
+
+---Name of the current view, for the diff pane's statusline
+---@param inline_rendered boolean Whether inline actually rendered (it falls back to unified when it cannot apply)
+---@return string
+function M.view_name(inline_rendered)
+    if M.state.diff_mode == "split" then
+        return M.state.split_whole_file and "side-by-side, whole file" or "side-by-side"
+    end
+    return (M.state.diff_mode == "inline" and inline_rendered) and "inline" or "unified"
 end
 
 ---@return boolean

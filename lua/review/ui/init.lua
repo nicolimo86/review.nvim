@@ -309,6 +309,7 @@ function M.show_welcome()
 
     local bufnr = diff_split.bufnr
     diff_view.reclaim_window(diff_split)
+    diff_view.clear_hunk_labels(bufnr)
     vim.api.nvim_set_option_value("readonly", false, { buf = bufnr })
     vim.api.nvim_set_option_value("modifiable", true, { buf = bufnr })
 

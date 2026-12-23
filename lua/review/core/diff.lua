@@ -319,6 +319,32 @@ function M.find_display_row(render_lines, source_line, side)
     return nil
 end
 
+---@param line table|nil
+---@return boolean
+local function is_change_line(line)
+    return line ~= nil and (line.type == "add" or line.type == "delete")
+end
+
+---Rows where a change block (a run of added/deleted lines) starts: the units `]c`/`[c` step through.
+---Context lines end a block; for a split rendering a row counts as changed when either pane changed it,
+---so a pure deletion (padding on the new side) is still a block.
+---@param render_lines table[] Rows of the rendering
+---@param other_lines? table[] The other pane of a split rendering, aligned row for row
+---@return number[] rows Sorted 1-based rows
+function M.change_block_starts(render_lines, other_lines)
+    local rows = {}
+    local in_change = false
+    local count = math.max(#render_lines, other_lines and #other_lines or 0)
+    for row = 1, count do
+        local is_change = is_change_line(render_lines[row]) or (other_lines ~= nil and is_change_line(other_lines[row]))
+        if is_change and not in_change then
+            table.insert(rows, row)
+        end
+        in_change = is_change
+    end
+    return rows
+end
+
 ---Resolve the new-side (working file) line to jump to for a given cursor row.
 ---
 ---When the cursor sits on an add or context line, its `new_line` is used directly.

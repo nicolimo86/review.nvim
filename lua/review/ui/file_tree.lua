@@ -1612,17 +1612,20 @@ local function setup_keymaps(bufnr, callbacks)
         ui.toggle_file_tree()
     end, { desc = "Toggle file tree", group = "View" })
 
-    -- Toggle split/unified diff
+    -- Switch the diff view: `v` hunks only / whole file, `s` one pane / side-by-side
+    local diff_view_callbacks = {
+        on_close = function(send_comments)
+            if callbacks.on_close then
+                callbacks.on_close(send_comments)
+            end
+        end,
+    }
     map("v", function()
-        local diff_view = require("review.ui.diff_view")
-        diff_view.toggle_diff_mode({
-            on_close = function(send_comments)
-                if callbacks.on_close then
-                    callbacks.on_close(send_comments)
-                end
-            end,
-        })
-    end, { desc = "Toggle split/unified diff", group = "View" })
+        require("review.ui.diff_view").toggle_whole_file(diff_view_callbacks)
+    end, { desc = "Toggle hunks only / whole file", group = "View" })
+    map("s", function()
+        require("review.ui.diff_view").toggle_split(diff_view_callbacks)
+    end, { desc = "Toggle side-by-side", group = "View" })
 
     -- Expand/shrink diff context
     map("}", function()

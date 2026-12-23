@@ -138,9 +138,11 @@ walk the same chain without wrapping. <C-l> jumps from any sidebar panel to
 the diff pane; <C-h> jumps from the diff pane back to Files. <C-n> hides and
 restores the entire sidebar.
 
-The diff pane renders unified by default and can be flipped to side-by-side
-with `v`, or by setting `ui.diff_view_mode` to "split". The experimental
-"inline" mode decorates the working-tree file instead of rendering hunks.
+The diff pane renders unified by default. Two independent switches change the
+view: `v` picks only the hunks or the whole file, `s` picks one pane or
+side-by-side. One pane shows unified (hunks) or the experimental inline mode
+(the working-tree file, decorated); side-by-side shows the hunks or the whole
+file in two aligned panes. `ui.diff_view_mode` sets the view on open.
 
 When no diff is selected on open (tree view starts on the root node, or
 there are no changes), the diff pane shows a welcome screen. It says whether
@@ -232,7 +234,11 @@ letter, path and comment count) and shows the chosen file's diff. It uses
     L             Show the file's full path in a popup.
     R             Refresh the file list.
     `             Toggle tree view and flat list view.
-    v             Toggle unified and side-by-side diff.
+    v             Toggle hunks only / whole file: unified and inline in one
+                  pane, or the two variants of side-by-side. Inline needs a
+                  working-tree comparison, so in one pane `v` stays on
+                  unified while a commit or branch is selected.
+    s             Toggle side-by-side, keeping the hunks / whole file choice.
     { / }         Shrink / expand the number of diff context lines.
     c             Commit staged changes. Opens a Subject and Description
                   popup; <Tab> switches fields, <CR> in Subject confirms,
@@ -261,6 +267,11 @@ the base; the plugin reports this rather than acting.
 ------------------------------------------------------------------------------
 7.2 Diff pane                                           *review-mappings-diff*
 
+Selecting a file opens its diff on the first change. The diff window's
+statusline shows the file, the number of hunks and the current view, e.g.
+"Review: a.txt · 5 hunks · inline". It is a per-window statusline, so it does
+not show with 'laststatus' set to 3.
+
     c             Add a comment on the current line.
     cs            Send the comment on the current line to tmux.
     cy            Copy the comment on the current line to clipboard.
@@ -269,10 +280,16 @@ the base; the plugin reports this rather than acting.
     d             Open the real file at the line under the cursor, closing
                   the review. Reopening the review returns to the same file
                   and line.
-    ]c / [c       Next / previous hunk, wrapping at the ends.
+    ]c / [c       Next / previous hunk, wrapping at the ends. Each hunk (a
+                  run of added/deleted lines) is labelled by a
+                  "── hunk N/M" line above it.
     ]f / [f       Next / previous changed file, wrapping at the ends. With
                   no file open yet (welcome screen), the first / last file.
-    v             Toggle unified and side-by-side diff.
+    v             Toggle hunks only / whole file: unified and inline in one
+                  pane, or the two variants of side-by-side. Inline needs a
+                  working-tree comparison, so in one pane `v` stays on
+                  unified while a commit or branch is selected.
+    s             Toggle side-by-side, keeping the hunks / whole file choice.
     { / }         Shrink / expand the number of diff context lines.
     <C-n>         Hide or restore the sidebar.
     <C-h>         Focus the Files panel. In side-by-side mode, from the right
@@ -482,7 +499,7 @@ ui.file_tree_width ~
 
 ui.diff_view_mode ~
     "unified", "split" (side-by-side) or "inline" when the UI opens. `v`
-    toggles unified/split at runtime and leaves inline for unified.
+    toggles hunks only / whole file and `s` toggles side-by-side at runtime.
     "inline" (experimental) shows the working-tree file itself: added lines
     are highlighted and deleted lines are drawn as virtual lines above the
     row they were removed from. It only applies to working-tree reviews;

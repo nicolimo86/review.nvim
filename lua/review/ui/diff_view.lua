@@ -86,6 +86,105 @@ local focus_return_augroup = vim.api.nvim_create_augroup("review_diff_focus_retu
 ---Namespace for treesitter syntax highlights
 local ns_syntax = vim.api.nvim_create_namespace("review_syntax")
 
+-- Namespace for the "hunk N/M" label rows above each change block
+local ns_hunks = vim.api.nvim_create_namespace("review_hunks")
+
+-- Change-block start rows of the diff each buffer shows, for the statusline count and the
+-- first-change landing; nil while the buffer shows no diff
+local hunk_rows = {}
+
+---Remove the hunk labels, before the buffer is reused for something other than a diff
+---@param bufnr number
+function M.clear_hunk_labels(bufnr)
+    hunk_rows[bufnr] = nil
+    if vim.api.nvim_buf_is_valid(bufnr) then
+        vim.api.nvim_buf_clear_namespace(bufnr, ns_hunks, 0, -1)
+    end
+end
+
+-- Neovim's default statusline layout, used for windows not showing a review diff
+local DEFAULT_STATUSLINE = "%<%f %h%m%r%=%-14.(%l,%c%V%) %P"
+
+---Statusline of the diff windows, set as a `%!` expression by the layout:
+---"Review: a.txt · 5 hunks · inline" on review diffs, the default layout on anything else
+---@return string
+function M.statusline()
+    local winid = vim.g.statusline_winid
+    local ok, bufnr = pcall(vim.api.nvim_win_get_buf, winid)
+    local rows = ok and hunk_rows[bufnr]
+    if not rows then
+        return DEFAULT_STATUSLINE
+    end
+    local count = #rows == 1 and "1 hunk" or (#rows .. " hunks")
+    local view = state.view_name(M.current ~= nil and M.current.inline ~= nil)
+    return "%<%f · " .. count .. " · " .. view .. " %h%m%r%=%-14.(%l,%c%V%) %P"
+end
+
+---Align the split panes on `row`. Their rows correspond one for one, but `scrollbind` keeps the scroll
+---offset the panes had when it was switched on (the old pane opens at the top, the new pane wherever
+---the single-pane view was), so the offset is reset with `:syncbind` from the new pane.
+---@param row number 1-based row the new pane's cursor is on
+local function sync_split_panes(row)
+    local old_win = layout.get_diff_view_old()
+    local new_win = layout.get_diff_view_new()
+    if not (old_win and new_win and vim.api.nvim_win_is_valid(old_win.winid)) then
+        return
+    end
+    if not vim.api.nvim_win_is_valid(new_win.winid) then
+        return
+    end
+    pcall(vim.api.nvim_win_set_cursor, old_win.winid, { row, 0 })
+    vim.api.nvim_win_call(new_win.winid, function()
+        vim.cmd("syncbind")
+    end)
+end
+
+---Put the cursor on the first change of a freshly opened diff, centring it when it is off the first screen
+---@param winid number
+---@param bufnr number Buffer whose change rows to use
+local function land_on_first_change(winid, bufnr)
+    local rows = hunk_rows[bufnr]
+    local row = rows and rows[1] or 1
+    if not pcall(vim.api.nvim_win_set_cursor, winid, { row, 0 }) then
+        return
+    end
+    if row > vim.api.nvim_win_get_height(winid) - 5 then
+        vim.api.nvim_win_call(winid, function()
+            vim.cmd("normal! zz")
+        end)
+    end
+end
+
+---The virtual line labelling a change block, e.g. "── hunk 2/5"
+---@param index number
+---@param total number
+---@return table virt_line
+local function hunk_label_line(index, total)
+    return { { string.format("── hunk %d/%d ", index, total), "ReviewDiffHunkHeader" } }
+end
+
+---Put a "── hunk 2/5" row above the first row of each change block, flush left in the gutter.
+---A virtual line, so it never covers or shifts the code, and in unified it separates the hunks.
+---@param bufnr number
+---@param rows number[] Sorted 1-based block start rows
+---@param skip? table<number, boolean> Rows whose label another virtual-line block already carries
+local function render_hunk_labels(bufnr, rows, skip)
+    M.clear_hunk_labels(bufnr)
+    hunk_rows[bufnr] = rows
+    local line_count = vim.api.nvim_buf_line_count(bufnr)
+    for index, row in ipairs(rows) do
+        if row <= line_count and not (skip and skip[row]) then
+            vim.api.nvim_buf_set_extmark(bufnr, ns_hunks, row - 1, 0, {
+                virt_lines = { hunk_label_line(index, #rows) },
+                virt_lines_above = true,
+                virt_lines_leftcol = true,
+            })
+        end
+    end
+    -- The count changed; async renders finish outside any redraw that would pick it up
+    vim.cmd("redrawstatus!")
+end
+
 ---Detect treesitter language and highlights query for a file
 ---@param file string
 ---@return string|nil lang
@@ -585,6 +684,7 @@ end
 local function render_diff_async(bufnr, file, expected_generation, opts)
     local refresh = opts and opts.refresh
     if is_lock_file(file) then
+        M.clear_hunk_labels(bufnr)
         vim.api.nvim_set_option_value("readonly", false, { buf = bufnr })
         vim.api.nvim_set_option_value("modifiable", true, { buf = bufnr })
         vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, {
@@ -608,6 +708,7 @@ local function render_diff_async(bufnr, file, expected_generation, opts)
     end
 
     if not result.success then
+        M.clear_hunk_labels(bufnr)
         vim.api.nvim_set_option_value("readonly", false, { buf = bufnr })
         vim.api.nvim_set_option_value("modifiable", true, { buf = bufnr })
         vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, {
@@ -628,6 +729,7 @@ local function render_diff_async(bufnr, file, expected_generation, opts)
         return M.current.render_lines, true
     end
     last_rendered = { bufnr = bufnr, file = file, output = result.output }
+    M.clear_hunk_labels(bufnr)
 
     if result.output == "" then
         vim.api.nvim_set_option_value("readonly", false, { buf = bufnr })
@@ -662,7 +764,9 @@ local function render_diff_async(bufnr, file, expected_generation, opts)
         if contents then
             local saved_inline_view, saved_inline_win = snapshot_view(refresh, bufnr)
             local winid = M.current and M.current.bufnr == bufnr and M.current.winid or nil
-            local render_lines, inline_layout = inline_view.render(bufnr, winid, file, parsed, contents, ns_diff)
+            local render_lines, inline_layout, labelled_rows =
+                inline_view.render(bufnr, winid, file, parsed, contents, ns_diff, hunk_label_line)
+            render_hunk_labels(bufnr, inline_layout.change_rows, labelled_rows)
             if saved_inline_view then
                 restore_view(saved_inline_win, saved_inline_view, render_lines)
             end
@@ -769,6 +873,8 @@ local function render_diff_async(bufnr, file, expected_generation, opts)
         end
     end
 
+    render_hunk_labels(bufnr, diff_parser.change_block_starts(render_lines))
+
     state.get_file_state(file).render_lines = render_lines
 
     if M.current and M.current.bufnr == bufnr and expected_generation == diff_generation then
@@ -780,6 +886,9 @@ local function render_diff_async(bufnr, file, expected_generation, opts)
 
     return render_lines
 end
+
+-- Context lines that make `git diff` cover the whole file
+local WHOLE_FILE_CONTEXT = 1000000
 
 ---Render split (side-by-side) diff to two buffers
 ---@param old_bufnr number
@@ -801,7 +910,9 @@ local function render_split_diff(old_bufnr, new_bufnr, file)
         return nil, nil
     end
 
-    local result = git.get_diff(file, state.state.base, state.state.base_end)
+    -- Whole-file split: unlimited context makes git's single hunk span the whole file
+    local context = state.state.split_whole_file and WHOLE_FILE_CONTEXT or nil
+    local result = git.get_diff(file, state.state.base, state.state.base_end, { context = context })
     if not result.success then
         return nil, nil
     end
@@ -941,6 +1052,11 @@ local function render_split_diff(old_bufnr, new_bufnr, file)
             })
         end
     end
+
+    -- One label per block, on the new pane only: rows are aligned, so the old pane needs none
+    M.clear_hunk_labels(old_bufnr)
+    render_hunk_labels(new_bufnr, diff_parser.change_block_starts(new_lines, old_lines))
+    hunk_rows[old_bufnr] = hunk_rows[new_bufnr]
 
     state.get_file_state(file).render_lines = new_lines
 
@@ -2210,10 +2326,6 @@ local function setup_keymaps(bufnr, callbacks, old_bufnr)
         end
     end
 
-    local function toggle_mode()
-        M.toggle_diff_mode(callbacks)
-    end
-
     local all_bufnrs = old_bufnr and { bufnr, old_bufnr } or { bufnr }
 
     map("c", add_comment, { desc = "Add comment", group = "Comments" }, { bufnr })
@@ -2274,7 +2386,12 @@ local function setup_keymaps(bufnr, callbacks, old_bufnr)
     map("<leader>rf", function()
         require("review.ui.file_picker").open()
     end, { desc = "Pick a changed file", group = "Navigation" }, all_bufnrs)
-    map("v", toggle_mode, { desc = "Toggle split/unified diff", group = "View" }, all_bufnrs)
+    map("v", function()
+        M.toggle_whole_file(callbacks)
+    end, { desc = "Toggle hunks only / whole file", group = "View" }, all_bufnrs)
+    map("s", function()
+        M.toggle_split(callbacks)
+    end, { desc = "Toggle side-by-side", group = "View" }, all_bufnrs)
     map("<C-b>", function()
         local ui = require("review.ui")
         ui.toggle_file_tree()
@@ -2544,8 +2661,8 @@ function M.create(layout_component, file, callbacks)
         focused_comment_line = nil
 
         if not M.transitioning then
-            pcall(vim.api.nvim_win_set_cursor, old_component.winid, { 1, 0 })
-            pcall(vim.api.nvim_win_set_cursor, new_component.winid, { 1, 0 })
+            land_on_first_change(new_component.winid, new_component.bufnr)
+            sync_split_panes(vim.api.nvim_win_get_cursor(new_component.winid)[1])
         end
 
         render_comments(new_component.bufnr, file)
@@ -2623,7 +2740,7 @@ function M.create(layout_component, file, callbacks)
                 end
                 pcall(vim.api.nvim_win_set_cursor, M.current.winid, { target, 0 })
             elseif not M.transitioning then
-                vim.api.nvim_win_set_cursor(M.current.winid, { 1, 0 })
+                land_on_first_change(M.current.winid, bufnr)
             end
         end
 
@@ -2633,9 +2750,10 @@ function M.create(layout_component, file, callbacks)
     return M.current
 end
 
----Toggle between unified and split diff modes
+---Re-render the current file after `change` switched the view, keeping the cursor on the same source line
 ---@param callbacks table
-function M.toggle_diff_mode(callbacks)
+---@param change fun(): boolean Updates the view state; returns false to leave everything as it is
+local function switch_view(callbacks, change)
     if not M.current then
         return
     end
@@ -2650,10 +2768,8 @@ function M.toggle_diff_mode(callbacks)
             or current_render_lines[cursor_line].old_line
     end
 
-    if state.state.diff_mode == "unified" then
-        state.state.diff_mode = "split"
-    else
-        state.state.diff_mode = "unified"
+    if not change() then
+        return
     end
 
     local diff_split = layout.get_diff_view()
@@ -2677,11 +2793,34 @@ function M.toggle_diff_mode(callbacks)
         for i, line in ipairs(target_lines) do
             local line_nr = line.source_line or line.new_line or line.old_line
             if line_nr and line_nr >= source_line then
-                pcall(vim.api.nvim_win_set_cursor, 0, { i, 0 })
+                local new_win = layout.get_diff_view_new()
+                pcall(vim.api.nvim_win_set_cursor, new_win and new_win.winid or 0, { i, 0 })
+                sync_split_panes(i)
                 return
             end
         end
     end
+end
+
+---`v`: switch between only the hunks and the whole file (unified ↔ inline, or the split variants)
+---@param callbacks table
+function M.toggle_whole_file(callbacks)
+    switch_view(callbacks, function()
+        if state.toggle_whole_file(state.state.base_end == nil) then
+            return true
+        end
+        vim.notify("Whole-file view in one pane needs a working-tree comparison", vim.log.levels.INFO)
+        return false
+    end)
+end
+
+---`s`: switch between one pane and side-by-side, keeping the hunks/whole-file choice
+---@param callbacks table
+function M.toggle_split(callbacks)
+    switch_view(callbacks, function()
+        state.toggle_split(state.state.base_end == nil)
+        return true
+    end)
 end
 
 ---Render the diff (for refreshing)

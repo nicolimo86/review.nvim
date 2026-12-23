@@ -563,4 +563,57 @@ find_display_row["works on parsed diff render lines"] = function()
     end
 end
 
+local change_blocks = new_set()
+T["change_block_starts"] = change_blocks
+
+local function rows_of(types)
+    local rows = {}
+    for _, t in ipairs(types) do
+        table.insert(rows, { type = t, content = "" })
+    end
+    return rows
+end
+
+change_blocks["empty rendering has no blocks"] = function()
+    expect.equality(diff.change_block_starts({}), {})
+end
+
+change_blocks["only context has no blocks"] = function()
+    expect.equality(diff.change_block_starts(rows_of({ "filepath", "context", "context" })), {})
+end
+
+change_blocks["a delete followed by adds is one block"] = function()
+    local rows = rows_of({ "filepath", "context", "delete", "add", "add", "context" })
+    expect.equality(diff.change_block_starts(rows), { 3 })
+end
+
+change_blocks["context separates blocks"] = function()
+    local rows = rows_of({ "add", "context", "delete", "context", "context", "add", "delete" })
+    expect.equality(diff.change_block_starts(rows), { 1, 3, 6 })
+end
+
+change_blocks["one block per change across parsed hunks"] = function()
+    -- header, ctx, delete, add, ctx, header, ctx, add, ctx, ctx
+    local lines = diff.get_render_lines(diff.parse(helpers.MULTI_HUNK_DIFF))
+    expect.equality(diff.change_block_starts(lines), { 3, 8 })
+end
+
+change_blocks["split: a pure deletion counts through the other pane"] = function()
+    local new_lines = rows_of({ "filepath", "context", "padding", "padding", "context", "add" })
+    local old_lines = rows_of({ "filepath", "context", "delete", "delete", "context", "padding" })
+    expect.equality(diff.change_block_starts(new_lines, old_lines), { 3, 6 })
+end
+
+change_blocks["split: paired delete/add rows are one block"] = function()
+    -- filepath, filepath, ctx, delete|add, padding|add, ctx
+    local old, new = diff.get_split_render_lines(diff.parse(helpers.SIMPLE_DIFF))
+    expect.equality(diff.change_block_starts(new, old), { 4 })
+end
+
+change_blocks["split: a delete-only file is one block through the old pane"] = function()
+    local old, new = diff.get_split_render_lines(diff.parse(helpers.DELETE_ONLY_DIFF))
+    expect.equality(diff.change_block_starts(new), {})
+    expect.equality(diff.change_block_starts(new, old), { 3 })
+end
+
 return T

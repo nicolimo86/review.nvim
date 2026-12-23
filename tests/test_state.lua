@@ -33,6 +33,95 @@ reset_tests["no shared references after reset"] = function()
     expect.equality(vim.tbl_count(state.state.files), 0)
 end
 
+local view_tests = new_set()
+T["view toggles"] = view_tests
+
+view_tests["v switches unified and inline in one pane"] = function()
+    state.state.diff_mode = "unified"
+    expect.equality(state.toggle_whole_file(true), true)
+    expect.equality(state.state.diff_mode, "inline")
+    expect.equality(state.toggle_whole_file(true), true)
+    expect.equality(state.state.diff_mode, "unified")
+end
+
+view_tests["v refuses inline when it cannot apply"] = function()
+    state.state.diff_mode = "unified"
+    expect.equality(state.toggle_whole_file(false), false)
+    expect.equality(state.state.diff_mode, "unified")
+end
+
+view_tests["v leaves inline even when inline is unavailable"] = function()
+    state.state.diff_mode = "inline"
+    expect.equality(state.toggle_whole_file(false), true)
+    expect.equality(state.state.diff_mode, "unified")
+end
+
+view_tests["v in split stays in split and flips whole file"] = function()
+    state.state.diff_mode = "split"
+    state.state.split_whole_file = false
+    expect.equality(state.toggle_whole_file(false), true)
+    expect.equality(state.state.diff_mode, "split")
+    expect.equality(state.state.split_whole_file, true)
+    state.toggle_whole_file(true)
+    expect.equality(state.state.split_whole_file, false)
+end
+
+view_tests["s from unified opens a hunks-only split and returns to unified"] = function()
+    state.state.diff_mode = "unified"
+    state.toggle_split(true)
+    expect.equality(state.state.diff_mode, "split")
+    expect.equality(state.state.split_whole_file, false)
+    state.toggle_split(true)
+    expect.equality(state.state.diff_mode, "unified")
+end
+
+view_tests["s from inline opens a whole-file split and returns to inline"] = function()
+    state.state.diff_mode = "inline"
+    state.toggle_split(true)
+    expect.equality(state.state.diff_mode, "split")
+    expect.equality(state.state.split_whole_file, true)
+    state.toggle_split(true)
+    expect.equality(state.state.diff_mode, "inline")
+end
+
+view_tests["v in split decides where s returns to"] = function()
+    state.state.diff_mode = "unified"
+    state.toggle_split(true)
+    state.toggle_whole_file(true)
+    state.toggle_split(true)
+    expect.equality(state.state.diff_mode, "inline")
+end
+
+view_tests["leaving a whole-file split falls back to unified when inline cannot apply"] = function()
+    state.state.diff_mode = "split"
+    state.state.split_whole_file = true
+    state.toggle_split(false)
+    expect.equality(state.state.diff_mode, "unified")
+end
+
+local view_name_tests = new_set()
+T["view_name"] = view_name_tests
+
+view_name_tests["names the one-pane views"] = function()
+    state.state.diff_mode = "unified"
+    expect.equality(state.view_name(false), "unified")
+    state.state.diff_mode = "inline"
+    expect.equality(state.view_name(true), "inline")
+end
+
+view_name_tests["inline that fell back to unified reads unified"] = function()
+    state.state.diff_mode = "inline"
+    expect.equality(state.view_name(false), "unified")
+end
+
+view_name_tests["names both side-by-side variants"] = function()
+    state.state.diff_mode = "split"
+    state.state.split_whole_file = false
+    expect.equality(state.view_name(false), "side-by-side")
+    state.state.split_whole_file = true
+    expect.equality(state.view_name(false), "side-by-side, whole file")
+end
+
 local history_tests = new_set()
 T["is_history_mode"] = history_tests
 
