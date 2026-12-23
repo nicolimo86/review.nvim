@@ -93,6 +93,9 @@ local ns_hunks = vim.api.nvim_create_namespace("review_hunks")
 -- first-change landing; nil while the buffer shows no diff
 local hunk_rows = {}
 
+-- Context lines that make `git diff` cover the whole file
+local WHOLE_FILE_CONTEXT = 1000000
+
 ---Remove the hunk labels, before the buffer is reused for something other than a diff
 ---@param bufnr number
 function M.clear_hunk_labels(bufnr)
@@ -696,8 +699,9 @@ local function render_diff_async(bufnr, file, expected_generation, opts)
         return nil
     end
 
-    -- Stage 1: async git diff fetch
-    local result = git.get_diff_async(file, state.state.base, state.state.base_end)
+    -- Stage 1: async git diff fetch. A whole-file view that inline cannot draw gets unlimited context.
+    local context = state.whole_file_unified() and WHOLE_FILE_CONTEXT or nil
+    local result = git.get_diff_async(file, state.state.base, state.state.base_end, { context = context })
 
     -- Check staleness after async I/O
     if expected_generation ~= diff_generation then
@@ -886,9 +890,6 @@ local function render_diff_async(bufnr, file, expected_generation, opts)
 
     return render_lines
 end
-
--- Context lines that make `git diff` cover the whole file
-local WHOLE_FILE_CONTEXT = 1000000
 
 ---Render split (side-by-side) diff to two buffers
 ---@param old_bufnr number
@@ -2806,11 +2807,8 @@ end
 ---@param callbacks table
 function M.toggle_whole_file(callbacks)
     switch_view(callbacks, function()
-        if state.toggle_whole_file(state.state.base_end == nil) then
-            return true
-        end
-        vim.notify("Whole-file view in one pane needs a working-tree comparison", vim.log.levels.INFO)
-        return false
+        state.toggle_whole_file()
+        return true
     end)
 end
 
@@ -2818,7 +2816,7 @@ end
 ---@param callbacks table
 function M.toggle_split(callbacks)
     switch_view(callbacks, function()
-        state.toggle_split(state.state.base_end == nil)
+        state.toggle_split()
         return true
     end)
 end

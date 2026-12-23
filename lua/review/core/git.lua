@@ -1915,7 +1915,7 @@ function M.get_diff_async(file, base, base_end, opts)
     end
 
     if base_end then
-        local context_flag = "-U" .. (require("review.state").state.diff_context or 3)
+        local context_flag = "-U" .. (opts and opts.context or require("review.state").state.diff_context or 3)
         local cmd = {
             "git",
             "-c",

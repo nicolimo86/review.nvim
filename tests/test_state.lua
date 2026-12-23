@@ -38,65 +38,66 @@ T["view toggles"] = view_tests
 
 view_tests["v switches unified and inline in one pane"] = function()
     state.state.diff_mode = "unified"
-    expect.equality(state.toggle_whole_file(true), true)
+    state.toggle_whole_file()
     expect.equality(state.state.diff_mode, "inline")
-    expect.equality(state.toggle_whole_file(true), true)
+    state.toggle_whole_file()
     expect.equality(state.state.diff_mode, "unified")
 end
 
-view_tests["v refuses inline when it cannot apply"] = function()
+view_tests["v switches to the whole file in one pane on a commit range too"] = function()
     state.state.diff_mode = "unified"
-    expect.equality(state.toggle_whole_file(false), false)
+    state.state.base_end = "abc123"
+    state.toggle_whole_file()
+    expect.equality(state.state.diff_mode, "inline")
+    expect.equality(state.whole_file_unified(), true)
+    state.toggle_whole_file()
     expect.equality(state.state.diff_mode, "unified")
-end
-
-view_tests["v leaves inline even when inline is unavailable"] = function()
-    state.state.diff_mode = "inline"
-    expect.equality(state.toggle_whole_file(false), true)
-    expect.equality(state.state.diff_mode, "unified")
+    expect.equality(state.whole_file_unified(), false)
 end
 
 view_tests["v in split stays in split and flips whole file"] = function()
     state.state.diff_mode = "split"
     state.state.split_whole_file = false
-    expect.equality(state.toggle_whole_file(false), true)
+    state.toggle_whole_file()
     expect.equality(state.state.diff_mode, "split")
     expect.equality(state.state.split_whole_file, true)
-    state.toggle_whole_file(true)
+    state.toggle_whole_file()
     expect.equality(state.state.split_whole_file, false)
 end
 
 view_tests["s from unified opens a hunks-only split and returns to unified"] = function()
     state.state.diff_mode = "unified"
-    state.toggle_split(true)
+    state.toggle_split()
     expect.equality(state.state.diff_mode, "split")
     expect.equality(state.state.split_whole_file, false)
-    state.toggle_split(true)
+    state.toggle_split()
     expect.equality(state.state.diff_mode, "unified")
 end
 
 view_tests["s from inline opens a whole-file split and returns to inline"] = function()
     state.state.diff_mode = "inline"
-    state.toggle_split(true)
+    state.toggle_split()
     expect.equality(state.state.diff_mode, "split")
     expect.equality(state.state.split_whole_file, true)
-    state.toggle_split(true)
+    state.toggle_split()
     expect.equality(state.state.diff_mode, "inline")
 end
 
 view_tests["v in split decides where s returns to"] = function()
     state.state.diff_mode = "unified"
-    state.toggle_split(true)
-    state.toggle_whole_file(true)
-    state.toggle_split(true)
+    state.toggle_split()
+    state.toggle_whole_file()
+    state.toggle_split()
     expect.equality(state.state.diff_mode, "inline")
 end
 
-view_tests["leaving a whole-file split falls back to unified when inline cannot apply"] = function()
+view_tests["leaving a whole-file split on a commit range keeps the whole file"] = function()
     state.state.diff_mode = "split"
     state.state.split_whole_file = true
-    state.toggle_split(false)
-    expect.equality(state.state.diff_mode, "unified")
+    state.state.base_end = "abc123"
+    state.toggle_split()
+    expect.equality(state.state.diff_mode, "inline")
+    expect.equality(state.whole_file_unified(), true)
 end
 
 local view_name_tests = new_set()
@@ -112,6 +113,12 @@ end
 view_name_tests["inline that fell back to unified reads unified"] = function()
     state.state.diff_mode = "inline"
     expect.equality(state.view_name(false), "unified")
+end
+
+view_name_tests["whole file on a commit range reads unified, whole file"] = function()
+    state.state.diff_mode = "inline"
+    state.state.base_end = "abc123"
+    expect.equality(state.view_name(false), "unified, whole file")
 end
 
 view_name_tests["names both side-by-side variants"] = function()

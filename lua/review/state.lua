@@ -58,29 +58,24 @@ end
 
 -- The diff view has two independent switches: `v` picks hunks only or the whole file, `s` picks one
 -- pane or two. One pane: unified (hunks) / inline (whole file). Two panes: split, with
--- `split_whole_file` choosing hunks or the whole file.
+-- `split_whole_file` choosing hunks or the whole file. Where inline cannot apply (a commit or branch
+-- range), the diff view renders `diff_mode = "inline"` as a whole-file unified diff instead.
 
 ---`v`: switch between showing only the hunks and the whole file, keeping the number of panes
----@param inline_available boolean Whether inline can render (it needs a working-tree comparison)
----@return boolean changed false when the whole file was wanted in one pane but inline cannot apply
-function M.toggle_whole_file(inline_available)
+function M.toggle_whole_file()
     if M.state.diff_mode == "split" then
         M.state.split_whole_file = not M.state.split_whole_file
     elseif M.state.diff_mode == "inline" then
         M.state.diff_mode = "unified"
-    elseif inline_available then
-        M.state.diff_mode = "inline"
     else
-        return false
+        M.state.diff_mode = "inline"
     end
-    return true
 end
 
 ---`s`: switch between one pane and two, keeping the hunks/whole-file choice
----@param inline_available boolean Whether inline can render; leaving a whole-file split falls back to unified
-function M.toggle_split(inline_available)
+function M.toggle_split()
     if M.state.diff_mode == "split" then
-        M.state.diff_mode = (M.state.split_whole_file and inline_available) and "inline" or "unified"
+        M.state.diff_mode = M.state.split_whole_file and "inline" or "unified"
     else
         M.state.split_whole_file = M.state.diff_mode == "inline"
         M.state.diff_mode = "split"
@@ -94,7 +89,17 @@ function M.view_name(inline_rendered)
     if M.state.diff_mode == "split" then
         return M.state.split_whole_file and "side-by-side, whole file" or "side-by-side"
     end
-    return (M.state.diff_mode == "inline" and inline_rendered) and "inline" or "unified"
+    if M.state.diff_mode == "inline" and not inline_rendered then
+        return M.whole_file_unified() and "unified, whole file" or "unified"
+    end
+    return M.state.diff_mode
+end
+
+---Whether the one-pane whole-file view is drawn as a whole-file unified diff, because inline needs a
+---working-tree comparison and a commit or branch range is selected
+---@return boolean
+function M.whole_file_unified()
+    return M.state.diff_mode == "inline" and M.state.base_end ~= nil
 end
 
 ---@return boolean

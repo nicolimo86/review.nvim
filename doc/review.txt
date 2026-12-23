@@ -236,8 +236,9 @@ letter, path and comment count) and shows the chosen file's diff. It uses
     `             Toggle tree view and flat list view.
     v             Toggle hunks only / whole file: unified and inline in one
                   pane, or the two variants of side-by-side. Inline needs a
-                  working-tree comparison, so in one pane `v` stays on
-                  unified while a commit or branch is selected.
+                  working-tree comparison, so while a commit or branch is
+                  selected the one-pane whole file is a unified diff of the
+                  whole file instead.
     s             Toggle side-by-side, keeping the hunks / whole file choice.
     { / }         Shrink / expand the number of diff context lines.
     c             Commit staged changes. Opens a Subject and Description
@@ -287,8 +288,9 @@ not show with 'laststatus' set to 3.
                   no file open yet (welcome screen), the first / last file.
     v             Toggle hunks only / whole file: unified and inline in one
                   pane, or the two variants of side-by-side. Inline needs a
-                  working-tree comparison, so in one pane `v` stays on
-                  unified while a commit or branch is selected.
+                  working-tree comparison, so while a commit or branch is
+                  selected the one-pane whole file is a unified diff of the
+                  whole file instead.
     s             Toggle side-by-side, keeping the hunks / whole file choice.
     { / }         Shrink / expand the number of diff context lines.
     <C-n>         Hide or restore the sidebar.
@@ -503,8 +505,9 @@ ui.diff_view_mode ~
     "inline" (experimental) shows the working-tree file itself: added lines
     are highlighted and deleted lines are drawn as virtual lines above the
     row they were removed from. It only applies to working-tree reviews;
-    commit and branch ranges, deleted files and binary files fall back to
-    unified. Comments attach to the new side only.
+    deleted files and binary files fall back to unified, and commit and
+    branch ranges to a unified diff of the whole file. Comments attach to the
+    new side only.
 
 navigation.passthrough ~
     When true (default), boundary <C-h>, <C-j>, <C-k> and <C-l> keys at the
