@@ -50,6 +50,20 @@ function M.reset()
     M.state = vim.deepcopy(DEFAULT_STATE)
 end
 
+-- tmux pane picked with <leader>rt. Kept outside M.state so it survives closing the UI (reset)
+-- and lasts until Neovim exits; nil means use `tmux.target` from the config.
+local tmux_target = nil
+
+---@param target string|nil Pane target, or nil to go back to the configured `tmux.target`
+function M.set_tmux_target(target)
+    tmux_target = target
+end
+
+---@return string|nil
+function M.get_tmux_target()
+    return tmux_target
+end
+
 function M.clear_comments()
     for _, file_state in pairs(M.state.files) do
         file_state.comments = {}

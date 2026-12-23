@@ -129,6 +129,7 @@ M.welcome_sections = {
             { lhs = "s", desc = "Toggle side-by-side" },
             { lhs = "<leader>y", desc = "Export comments to clipboard" },
             { lhs = "<leader>s", desc = "Copy & send to tmux" },
+            { lhs = "<leader>rt", desc = "Pick tmux target pane" },
         },
     },
     {

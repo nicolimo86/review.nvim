@@ -41,6 +41,15 @@ local KEYMAPS = {
     },
     {
         mode = "n",
+        lhs = "<leader>rt",
+        desc = "Pick tmux target pane",
+        group = "General",
+        rhs = function()
+            require("review.ui.tmux_picker").open()
+        end,
+    },
+    {
+        mode = "n",
         lhs = "<leader>y",
         desc = "Export comments to clipboard",
         group = "General",

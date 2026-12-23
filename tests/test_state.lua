@@ -398,4 +398,14 @@ range_comment_tests["range comment preserves all other fields"] = function()
     expect.equality(type(comment.id), "string")
 end
 
+T["tmux target"] = new_set()
+
+T["tmux target"]["survives reset and clears with nil"] = function()
+    state.set_tmux_target("%7")
+    state.reset()
+    expect.equality(state.get_tmux_target(), "%7")
+    state.set_tmux_target(nil)
+    expect.equality(state.get_tmux_target(), nil)
+end
+
 return T

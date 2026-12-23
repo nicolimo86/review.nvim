@@ -260,6 +260,7 @@ letter, path and comment count) and shows the chosen file's diff. It uses
     q             Close the review.
     <leader>y     Export all comments to the clipboard as markdown.
     <leader>s     Copy to the clipboard and send to the tmux target.
+    <leader>rt    Pick the tmux pane <leader>s sends to (|review-tmux-picker|).
     ?             Show the help overlay.
 
 Staging and committing are disabled while a commit or branch is selected as
@@ -303,6 +304,7 @@ not show with 'laststatus' set to 3.
     q             Close the review.
     <leader>y     Export all comments to the clipboard as markdown.
     <leader>s     Copy to the clipboard and send to the tmux target.
+    <leader>rt    Pick the tmux pane <leader>s sends to (|review-tmux-picker|).
     ?             Show the help overlay.
 
 In side-by-side mode `c` and `cd` are bound only on the right (new) pane.
@@ -353,6 +355,7 @@ submits immediately.
     q             Close the review.
     <leader>y     Export all comments to the clipboard as markdown.
     <leader>s     Copy to the clipboard and send to the tmux target.
+    <leader>rt    Pick the tmux pane <leader>s sends to (|review-tmux-picker|).
     ?             Show the help overlay.
 
 ------------------------------------------------------------------------------
@@ -374,6 +377,7 @@ submits immediately.
     q             Close the review.
     <leader>y     Export all comments to the clipboard as markdown.
     <leader>s     Copy to the clipboard and send to the tmux target.
+    <leader>rt    Pick the tmux pane <leader>s sends to (|review-tmux-picker|).
     ?             Show the help overlay.
 
 Preview is skipped for commits touching more than 50 files, and individual
@@ -398,6 +402,7 @@ file diffs longer than 1000 lines are elided in the preview.
     q             Close the review.
     <leader>y     Export all comments to the clipboard as markdown.
     <leader>s     Copy to the clipboard and send to the tmux target.
+    <leader>rt    Pick the tmux pane <leader>s sends to (|review-tmux-picker|).
     ?             Show the help overlay.
 
 ------------------------------------------------------------------------------
@@ -525,6 +530,16 @@ tmux.target ~
     accepted by `tmux paste-buffer -t` works, for example a named window
     "CLAUDE", "CLAUDE.0" or a fully qualified "session:window.pane".
     |:Review| send takes a target for a single call.
+
+                                                        *review-tmux-picker*
+    `<leader>rt` (panels and diff pane) lists every pane on the tmux server,
+    across sessions, leaving out Neovim's own pane. It uses |vim.ui.select()|,
+    so fzf-lua, telescope or snacks render it when registered as the handler.
+    Picking a pane only sets the target, nothing is sent: `<leader>s` and
+    sends without an explicit target go to it until you pick again or
+    Neovim exits; closing the review keeps it. The first entry
+    is the configured `tmux.target` (":!" by default) and switches back to
+    it. The entry in use is marked "*".
 
 tmux.auto_enter ~
     Send Enter after pasting. Off by default so you can read the prompt

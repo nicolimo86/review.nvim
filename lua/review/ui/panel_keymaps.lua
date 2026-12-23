@@ -80,6 +80,10 @@ function M.setup(bufnr, navigation, on_close, active_timers, map_function, on_es
         end
     end, { nowait = true, desc = "Copy & send to tmux", group = group })
 
+    map_function("<leader>rt", function()
+        require("review.ui.tmux_picker").open()
+    end, { desc = "Pick tmux target pane", group = group })
+
     map_function("<leader>y", function()
         require("review").export()
     end, { nowait = true, desc = "Export comments to clipboard", group = group })

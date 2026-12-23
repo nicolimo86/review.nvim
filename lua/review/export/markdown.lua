@@ -272,7 +272,7 @@ function M.single_to_tmux(comment, target)
     end
 
     local cfg = require("review.config").get()
-    target = target or cfg.tmux.target
+    target = target or state.get_tmux_target() or cfg.tmux.target
 
     local content = M.generate_single(comment)
 
@@ -367,7 +367,7 @@ function M.to_tmux(target, silent, on_success)
     end
 
     local cfg = require("review.config").get()
-    target = target or cfg.tmux.target
+    target = target or state.get_tmux_target() or cfg.tmux.target
 
     local content = M.generate()
     local comment_count = #state.get_all_comments()
@@ -448,7 +448,7 @@ function M.to_tmux_raw(content, target, on_success)
     end
 
     local cfg = require("review.config").get()
-    target = target or cfg.tmux.target
+    target = target or state.get_tmux_target() or cfg.tmux.target
 
     local tmpfile = vim.fn.tempname()
     local file = io.open(tmpfile, "w")

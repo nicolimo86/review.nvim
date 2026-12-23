@@ -40,9 +40,9 @@ Test files live in `tests/` and follow the naming convention `test_<module>.lua`
 
 Shared fixtures and factories are in `tests/helpers.lua`.
 
-Tested modules: `comment_types`, `config`, `core/diff`, `core/inline`, `core/word_diff`, `core/format`, `core/json_persistence`, `core/paths`, `export/markdown`, `quick_comments/markdown`, `quick_comments/state`, `state`. `core/git` is tested only for its pure parsers (`tests/test_git_parse.lua` covers name-status and commit-line parsing); everything in it that shells out to git is not. `ui/util` is tested only for `rename_buffer` and `step_file_index` (`tests/test_ui_util.lua`). `ui/help` is tested only for `welcome_lines` (`tests/test_help.lua`), `ui/file_picker` only for `build_items` (`tests/test_file_picker.lua`).
+Tested modules: `comment_types`, `config`, `core/diff`, `core/inline`, `core/word_diff`, `core/format`, `core/json_persistence`, `core/paths`, `export/markdown`, `quick_comments/markdown`, `quick_comments/state`, `state`. `core/git` is tested only for its pure parsers (`tests/test_git_parse.lua` covers name-status and commit-line parsing); everything in it that shells out to git is not. `ui/util` is tested only for `rename_buffer` and `step_file_index` (`tests/test_ui_util.lua`). `ui/help` is tested only for `welcome_lines` (`tests/test_help.lua`), `ui/file_picker` only for `build_items` (`tests/test_file_picker.lua`), `ui/tmux_picker` only for `build_items` (`tests/test_tmux_picker.lua`).
 
-Not tested (integration-heavy): `core/async`, `core/log`, `core/persistence`, `core/watcher`, `commands`, `health`, `quick_comments/init`, `quick_comments/panel`, `quick_comments/persistence`, `quick_comments/signs`, `ui/*` (apart from `ui/util.rename_buffer`, `ui/util.step_file_index`, `ui/help.welcome_lines` and `ui/file_picker.build_items`).
+Not tested (integration-heavy): `core/async`, `core/log`, `core/persistence`, `core/watcher`, `commands`, `health`, `quick_comments/init`, `quick_comments/panel`, `quick_comments/persistence`, `quick_comments/signs`, `ui/*` (apart from `ui/util.rename_buffer`, `ui/util.step_file_index`, `ui/help.welcome_lines`, `ui/file_picker.build_items` and `ui/tmux_picker.build_items`).
 
 ## Architecture
 
@@ -71,6 +71,7 @@ lua/review/
 │   ├── layout.lua              # Floating-window tab layout (sidebar floats + diff pane)
 │   ├── file_tree.lua           # Files panel: file list with status icons
 │   ├── file_picker.lua         # <leader>rf changed-file picker (vim.ui.select)
+│   ├── tmux_picker.lua         # <leader>rt tmux pane picker (vim.ui.select), sets the send target
 │   ├── diff_view.lua           # Diff pane: diff, inline comments, comment input
 │   ├── inline_view.lua         # Inline mode: working-tree file plus extmark/virt_lines decoration
 │   ├── comment_list.lua        # Comments panel
@@ -152,7 +153,7 @@ Autosave (`VimLeavePre`) is registered from `plugin/review.lua`, so sessions per
 - `:Review` – Toggle review UI
 - `:Review close` – Close review UI
 - `:Review export` – Export comments to clipboard
-- `:Review send [target]` – Send comments to tmux pane
+- `:Review send [target]` – Send comments to tmux pane. Target order on every send path: explicit argument, then the pane picked with `<leader>rt` (`state.get_tmux_target()`, kept across close until Neovim exits), then `tmux.target`
 - `:Review commit <sha>` – Change git comparison base
 - `:Review pick [count]` – Interactive commit picker
 - `:Review qc` – Add a quick comment on the current line

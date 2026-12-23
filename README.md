@@ -185,6 +185,7 @@ All keymaps are buffer-local to the review UI. Press `?` in the Files, Branches,
 | `<Esc>` | Reset the diff base back to `HEAD` (no-op unless a branch or commit is selected) |
 | `q` | Close the review |
 | `<leader>s` | Copy & send to tmux |
+| `<leader>rt` | Pick the tmux pane `<leader>s` sends to |
 | `<leader>y` | Export comments to clipboard |
 | `?` | Help overlay |
 
@@ -212,6 +213,7 @@ Selecting a file opens its diff on the first change. The diff window's statuslin
 | `<Esc>` | Focus the Files panel, and reset the base to `HEAD` if a branch or commit was selected |
 | `q` | Close the review |
 | `<leader>s` | Copy & send to tmux |
+| `<leader>rt` | Pick the tmux pane `<leader>s` sends to |
 | `<leader>y` | Export comments to clipboard |
 | `?` | Help overlay |
 
@@ -250,6 +252,7 @@ Submitting an empty input also discards the comment. The quick comment input has
 | `<Esc>` | Reset the diff base back to `HEAD` |
 | `q` | Close the review |
 | `<leader>s` | Copy & send to tmux |
+| `<leader>rt` | Pick the tmux pane `<leader>s` sends to |
 | `<leader>y` | Export comments to clipboard |
 | `?` | Help overlay |
 
@@ -270,6 +273,7 @@ Submitting an empty input also discards the comment. The quick comment input has
 | `<Esc>` | Reset the diff base back to `HEAD` |
 | `q` | Close the review |
 | `<leader>s` | Copy & send to tmux |
+| `<leader>rt` | Pick the tmux pane `<leader>s` sends to |
 | `<leader>y` | Export comments to clipboard |
 | `?` | Help overlay |
 
@@ -292,6 +296,7 @@ Submitting an empty input also discards the comment. The quick comment input has
 | `<Esc>` | Reset the diff base back to `HEAD` |
 | `q` | Close the review |
 | `<leader>s` | Copy & send to tmux |
+| `<leader>rt` | Pick the tmux pane `<leader>s` sends to |
 | `<leader>y` | Export comments to clipboard |
 | `?` | Help overlay |
 
@@ -425,6 +430,8 @@ Handle a non-2xx response here.
 ````
 
 For the tmux path, `tmux.target` names where the markdown is pasted. The default `":!"` is tmux's last active window, so the export lands in the active pane of whatever window you were in before Neovim, usually the one running your agent. If the agent shares Neovim's window, use `"!"` (last active pane) instead. If your agent lives somewhere fixed, set a name instead (`target = "CLAUDE"`, or a fully qualified `"session:window.pane"`), or pass one per call with `:Review send other-pane`. "Copy & Send" fails quietly outside tmux, you still get the clipboard copy.
+
+To choose the pane interactively, press `<leader>rt`: it lists every pane on the tmux server, across all sessions (Neovim's own pane left out), through `vim.ui.select`, so fzf-lua, telescope or snacks render it when registered as the `vim.ui.select` handler. Picking a pane only sets the target, nothing is sent: `<leader>s`, `S` and `:Review send` without an argument go to that pane until you pick again or Neovim exits (closing the review keeps it). The first entry, `tmux.target` (`":!"` by default), goes back to the configured target; the entry in use is marked `*`. An explicit `:Review send <target>` still wins for that call.
 
 ## 📄 License
 
